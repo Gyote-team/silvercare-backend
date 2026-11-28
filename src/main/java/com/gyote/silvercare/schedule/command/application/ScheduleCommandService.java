@@ -28,8 +28,10 @@ public class ScheduleCommandService {
 
     /** 후보 없이도 본인 또는 ACTIVE 보호자가 수동 일정을 생성한다. */
     public UUID create(User actor, UUID patientId, ScheduleInput input) {
-        UUID target = access.requirePatient(actor, patientId);
-        return schedules.saveAndFlush(Schedule.create(target, null, 0, input)).getId();
+        UUID target = access.requireWritablePatient(actor, patientId);
+        return schedules
+                .saveAndFlush(Schedule.create(target, null, 0, input, actor.getId()))
+                .getId();
     }
 
     /** 최신 버전에서만 반복 전체와 완료·취소 상태를 수정한다. */
@@ -44,7 +46,7 @@ public class ScheduleCommandService {
         if (patientId != null && !patientId.equals(row.getPatientId()))
             throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
         requireVersion(row, version);
-        row.update(input, status);
+        row.update(input, status, actor.getId());
         schedules.flush();
         return row.getId();
     }
@@ -53,7 +55,7 @@ public class ScheduleCommandService {
     public void delete(User actor, UUID id, Long version) {
         Schedule row = require(actor, id);
         requireVersion(row, version);
-        row.delete();
+        row.delete(actor.getId());
         schedules.flush();
     }
 
@@ -62,7 +64,7 @@ public class ScheduleCommandService {
                 schedules
                         .findByIdAndDeletedAtIsNull(id)
                         .orElseThrow(() -> new BusinessException(ScheduleErrorCode.NOT_FOUND));
-        access.requirePatient(actor, row.getPatientId());
+        access.requireWritablePatient(actor, row.getPatientId());
         return row;
     }
 

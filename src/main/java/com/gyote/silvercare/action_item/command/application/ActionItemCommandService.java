@@ -77,7 +77,13 @@ public class ActionItemCommandService {
         for (int slot = 0; slot < inputs.size(); slot++)
             ids.add(
                     schedules
-                            .save(Schedule.create(row.patientId(), id, slot, inputs.get(slot)))
+                            .save(
+                                    Schedule.create(
+                                            row.patientId(),
+                                            id,
+                                            slot,
+                                            inputs.get(slot),
+                                            actor.getId()))
                             .getId());
         item.approve(actor.getId());
         schedules.flush();

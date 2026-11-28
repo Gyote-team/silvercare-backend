@@ -14,6 +14,7 @@ import com.gyote.silvercare.medical_document.domain.repository.MedicalDocumentRe
 import com.gyote.silvercare.patient.domain.repository.PatientRepository;
 import com.gyote.silvercare.schedule.domain.RepeatFrequency;
 import com.gyote.silvercare.schedule.domain.ScheduleInput;
+import com.gyote.silvercare.schedule.domain.ScheduleStatus;
 import com.gyote.silvercare.schedule.domain.ScheduleType;
 import com.gyote.silvercare.schedule.domain.entity.Schedule;
 import com.gyote.silvercare.schedule.query.application.ScheduleQueryService;
@@ -222,7 +223,8 @@ class ActionItemScheduleApiTest {
 
     @Test
     void databaseWriteFailureRollsBackApprovalAndAllNewSchedules() {
-        schedules.saveAndFlush(Schedule.create(patient, candidate, 0, domainInput()));
+        schedules.saveAndFlush(
+                Schedule.create(patient, candidate, 0, domainInput(), personal.getId()));
         assertThatThrownBy(() -> commands.approve(personal, candidate, List.of(domainInput())))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         assertThat(state()).isEqualTo("PENDING");
@@ -399,7 +401,7 @@ class ActionItemScheduleApiTest {
 
     @Test
     void recurrenceKeepsKoreanTimeAndIncludesLastDate() {
-        var daily = Schedule.create(patient, null, 0, domainInput());
+        var daily = Schedule.create(patient, null, 0, domainInput(), personal.getId());
         assertThat(
                         ScheduleQueryService.nextOccurrence(
                                 daily, Instant.parse("2026-12-01T00:00:01Z")))
@@ -424,7 +426,8 @@ class ActionItemScheduleApiTest {
                                 null,
                                 RepeatFrequency.WEEKLY,
                                 2,
-                                LocalDate.parse("2026-12-31")));
+                                LocalDate.parse("2026-12-31")),
+                        personal.getId());
         assertThat(
                         ScheduleQueryService.nextOccurrence(
                                 weekly, Instant.parse("2026-12-02T00:00:00Z")))
@@ -461,6 +464,122 @@ class ActionItemScheduleApiTest {
                                 .content(json.writeValueAsString(input)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("GLOBAL_002"));
+    }
+
+    @Test
+    void approvedScheduleCannotChangeTypeButManualScheduleCan() throws Exception {
+        UUID id = commands.approve(personal, candidate, List.of(domainInput())).get(0);
+        var input = input("종류 변경 시도", "2026-12-01T00:00:00Z");
+        input.put("scheduleType", "PERSONAL");
+        input.put("repeatFrequency", "NONE");
+        input.remove("repeatUntil");
+        input.put("status", "SCHEDULED");
+        input.put("version", 0);
+        call(
+                        personal,
+                        put("/api/schedules/" + id)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(input)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_004"));
+        call(personal, get("/api/schedules/" + id))
+                .andExpect(jsonPath("$.scheduleType").value("MEDICATION"))
+                .andExpect(jsonPath("$.repeatUntil").value("2026-12-07"))
+                .andExpect(jsonPath("$.version").value(0));
+        String manual =
+                body(call(
+                                        personal,
+                                        post("/api/schedules")
+                                                .contentType(MediaType.APPLICATION_JSON)
+                                                .content(json.writeValueAsString(input)))
+                                .andExpect(status().isCreated()))
+                        .path("scheduleId")
+                        .asText();
+        input.put("scheduleType", "REVISIT");
+        call(
+                        personal,
+                        put("/api/schedules/" + manual)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(input)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scheduleType").value("REVISIT"));
+    }
+
+    @Test
+    void cancellationOnlyUsesDeleteAndTerminalStatesCannotBeReactivated() throws Exception {
+        UUID id = commands.approve(personal, candidate, List.of(domainInput())).get(0);
+        var input = input("복약", "2026-12-01T00:00:00Z");
+        input.put("version", 0);
+        input.put("status", "CANCELLED");
+        call(
+                        personal,
+                        put("/api/schedules/" + id)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(input)))
+                .andExpect(status().isBadRequest());
+        input.put("status", "COMPLETED");
+        call(
+                        personal,
+                        put("/api/schedules/" + id)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(input)))
+                .andExpect(status().isOk());
+        input.put("version", 1);
+        input.put("status", "SCHEDULED");
+        call(
+                        personal,
+                        put("/api/schedules/" + id)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(input)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_005"));
+        // 구 버전에서 생성된 deleted_at 없는 취소 행도 되살리지 못한다.
+        db.update("update schedules set status='CANCELLED' where id=?", id);
+        call(
+                        personal,
+                        put("/api/schedules/" + id)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(input)))
+                .andExpect(status().isConflict());
+        call(personal, delete("/api/schedules/" + id).param("version", "1"))
+                .andExpect(status().isNoContent());
+        var deleted = schedules.findById(id).orElseThrow();
+        assertThat(deleted.getDeletedAt()).isNotNull();
+        assertThat(deleted.getStatus()).isEqualTo(ScheduleStatus.CANCELLED);
+        call(personal, get("/api/schedules/" + id)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void currentGuardianMayManageSharedScheduleAndEachMutationRecordsActor() throws Exception {
+        UUID id = commands.approve(personal, candidate, List.of(domainInput())).get(0);
+        UUID link = UUID.randomUUID();
+        db.update(
+                "insert into caregiver_links(id,patient_id,caregiver_user_id,status,requested_at)"
+                    + " values (?,?,?,'ACTIVE',CURRENT_TIMESTAMP)",
+                link,
+                patient,
+                caregiver.getId());
+        assertThat(schedules.findById(id).orElseThrow().getUpdatedByUserId())
+                .isEqualTo(personal.getId());
+        var input = input("보호자가 수정", "2026-12-01T00:00:00Z");
+        input.put("status", "SCHEDULED");
+        input.put("version", 0);
+        call(
+                        caregiver,
+                        put("/api/schedules/" + id)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json.writeValueAsString(input)))
+                .andExpect(status().isOk());
+        assertThat(schedules.findById(id).orElseThrow().getUpdatedByUserId())
+                .isEqualTo(caregiver.getId());
+        db.update("update caregiver_links set status='REVOKED' where id=?", link);
+        call(caregiver, delete("/api/schedules/" + id).param("version", "1"))
+                .andExpect(status().isForbidden());
+        call(personal, delete("/api/schedules/" + id).param("version", "1"))
+                .andExpect(status().isNoContent());
+        var deleted = schedules.findById(id).orElseThrow();
+        assertThat(deleted.getUpdatedByUserId()).isEqualTo(personal.getId());
+        assertThat(deleted.getDeletedByUserId()).isEqualTo(personal.getId());
     }
 
     private User user(UserRole role) {

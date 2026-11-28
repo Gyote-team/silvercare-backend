@@ -6,6 +6,7 @@ import com.gyote.silvercare.schedule.domain.RepeatFrequency;
 import com.gyote.silvercare.schedule.domain.ScheduleInput;
 import com.gyote.silvercare.schedule.domain.ScheduleStatus;
 import com.gyote.silvercare.schedule.domain.ScheduleType;
+import com.gyote.silvercare.schedule.error.ScheduleErrorCode;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -83,10 +84,17 @@ public class Schedule {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    @Column(name = "updated_by_user_id")
+    private UUID updatedByUserId;
+
+    @Column(name = "deleted_by_user_id")
+    private UUID deletedByUserId;
+
     @Version private long version;
 
     /** 검증된 입력으로 수동 일정 또는 승인 후보의 한 시간대를 생성한다. */
-    public static Schedule create(UUID patientId, UUID candidateId, int slot, ScheduleInput input) {
+    public static Schedule create(
+            UUID patientId, UUID candidateId, int slot, ScheduleInput input, UUID actorId) {
         Schedule row = new Schedule();
         row.id = UUID.randomUUID();
         row.patientId = patientId;
@@ -95,6 +103,7 @@ public class Schedule {
         row.status = ScheduleStatus.SCHEDULED;
         row.createdAt = Instant.now();
         row.apply(input);
+        row.recordActor(actorId);
         return row;
     }
 
@@ -133,17 +142,33 @@ public class Schedule {
     }
 
     /** 기존 소유자·후보 참조를 유지하면서 반복 전체의 내용과 상태를 수정한다. */
-    public void update(ScheduleInput input, ScheduleStatus status) {
+    public void update(ScheduleInput input, ScheduleStatus status, UUID actorId) {
         if (status == null) throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
+        if (this.status != ScheduleStatus.SCHEDULED || deletedAt != null)
+            throw new BusinessException(ScheduleErrorCode.INVALID_STATE);
+        // 취소는 DELETE 한 경로로만 처리해 목록·알림 대상 판정을 통일한다.
+        if (status == ScheduleStatus.CANCELLED)
+            throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
+        validate(input);
+        if (actionItemId != null && input.scheduleType() != scheduleType)
+            throw new BusinessException(ScheduleErrorCode.TYPE_IMMUTABLE);
+        recordActor(actorId);
         apply(input);
         this.status = status;
     }
 
     /** 반복 전체를 소프트 삭제하며 후보의 승인 이력은 보존한다. */
-    public void delete() {
+    public void delete(UUID actorId) {
+        recordActor(actorId);
         deletedAt = Instant.now();
+        deletedByUserId = actorId;
         updatedAt = deletedAt;
         status = ScheduleStatus.CANCELLED;
+    }
+
+    private void recordActor(UUID actorId) {
+        if (actorId == null) throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
+        updatedByUserId = actorId;
     }
 
     private void apply(ScheduleInput input) {
