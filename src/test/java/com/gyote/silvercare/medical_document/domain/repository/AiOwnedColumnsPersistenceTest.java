@@ -2,6 +2,7 @@ package com.gyote.silvercare.medical_document.domain.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.gyote.silvercare.medical_document.domain.DocumentIndexStatus;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,14 @@ class AiOwnedColumnsPersistenceTest {
         assertThat(row.get("status")).hasToString("DELETED");
         assertThat(row.get("index_status")).hasToString("READY");
         assertThat(row.get("index_error_code")).isEqualTo("E_TEST");
+    }
+
+    @Test
+    void readsSkippedIndexStatus() {
+        UUID documentId = insertDocument("SKIPPED");
+
+        assertThat(documents.findById(documentId).orElseThrow().getIndexStatus())
+                .isEqualTo(DocumentIndexStatus.SKIPPED);
     }
 
     @Test

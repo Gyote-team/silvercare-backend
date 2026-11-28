@@ -8,6 +8,8 @@ public enum DocumentIndexStatus {
     INDEXING,
     /** 인덱싱이 끝나 검색에 쓸 수 있는 상태입니다. */
     READY,
+    /** 원문이 없거나 청크가 0개라 색인을 건너뛴 상태입니다. */
+    SKIPPED,
     /** 인덱싱 중 오류가 발생한 상태입니다. */
     FAILED
 }
