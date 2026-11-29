@@ -19,8 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -32,7 +32,7 @@ import java.util.UUID;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AiOperationApiIntegrationTest {
 
     @Autowired MockMvc mvc;
@@ -60,7 +60,6 @@ class AiOperationApiIntegrationTest {
         token = jwt.create(personal);
         strangerToken = jwt.create(stranger);
         targetId = UUID.randomUUID();
-        em.flush();
     }
 
     /** AI가 기록하는 실행 행을 재현합니다. Spring은 이 테이블에 쓰지 않습니다. */
