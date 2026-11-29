@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumMap;
@@ -71,11 +72,12 @@ FROM visits v
 WHERE v.patient_id = :patientId
   AND v.deleted_at IS NULL
   AND v.status <> 'CANCELED'
-  AND (:fromDate IS NULL OR v.visited_on >= :fromDate)
-  AND (:toDate IS NULL OR v.visited_on <= :toDate)
-  AND (:beforeDate IS NULL
-       OR v.visited_on < :beforeDate
-       OR (v.visited_on = :beforeDate AND v.id < :beforeId))
+  AND (CAST(:fromDate AS date) IS NULL OR v.visited_on >= CAST(:fromDate AS date))
+  AND (CAST(:toDate AS date) IS NULL OR v.visited_on <= CAST(:toDate AS date))
+  AND (CAST(:beforeDate AS date) IS NULL
+       OR v.visited_on < CAST(:beforeDate AS date)
+       OR (v.visited_on = CAST(:beforeDate AS date)
+           AND v.id < CAST(:beforeId AS uuid)))
 ORDER BY v.visited_on DESC, v.id DESC
 LIMIT :limit
 """;
@@ -199,10 +201,21 @@ ORDER BY d.created_at, d.id
                     jobStatus(row, "job_status"),
                     row.getString("current_step"),
                     progress,
-                    row.getObject("updated_at", Instant.class),
+                    instant(row, "updated_at"),
                     retryable != null && retryable
             );
         });
+    }
+
+    /**
+     * timestamptz 칼럼을 Instant로 읽습니다.
+     *
+     * <p>pgjdbc는 timestamptz를 Instant로 바로 변환해 주지 않아서 Timestamp로 받은 뒤
+     * 바꿉니다. JdbcActionItemQueryRepository와 같은 방식입니다.
+     */
+    private static Instant instant(ResultSet row, String column) throws SQLException {
+        Timestamp timestamp = row.getTimestamp(column);
+        return timestamp == null ? null : timestamp.toInstant();
     }
 
     /** 방문의 건강기록 식별자를 읽습니다. */
