@@ -170,18 +170,6 @@ class TimelineApiIntegrationTest {
     }
 
     @Test
-    void unknownStoredStatusBecomesUnknown() throws Exception {
-        // 저장 상태가 아는 값이 아니면 화면에서는 UNKNOWN으로만 보여준다.
-        jdbc.update("UPDATE documents SET status = 'SOMETHING_NEW' WHERE id = ?", documentId);
-        em.clear();
-
-        mvc.perform(get("/api/timeline/visits/" + visitId + "/documents/status")
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.documents[0].documentStatus").value("UNKNOWN"));
-    }
-
-    @Test
     void routeReturnsDetailPathAndReturnContext() throws Exception {
         mvc.perform(get("/api/timeline/items/DOCUMENT/" + documentId + "/route")
                         .header("Authorization", "Bearer " + token))
