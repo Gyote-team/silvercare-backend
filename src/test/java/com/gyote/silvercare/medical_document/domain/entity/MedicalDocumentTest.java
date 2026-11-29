@@ -21,6 +21,8 @@ class MedicalDocumentTest {
         assertThat(document.getId()).isEqualTo(DOCUMENT_ID);
         assertThat(document.getStorageKey()).isEqualTo(STORAGE_KEY);
         assertThat(document.getStatus()).isEqualTo(DocumentStatus.UPLOADED);
+        assertThat(document.getIndexStatus()).isNull();
+        assertThat(document.getIndexErrorCode()).isNull();
         assertThat(document.getDocumentType()).isEqualTo(DocumentType.UNKNOWN);
         assertThat(document.getDeclaredDocType()).isEqualTo(DocumentType.LAB_RESULT);
         assertThat(document.getIdempotencyKey()).isEqualTo("idem-key-1");
