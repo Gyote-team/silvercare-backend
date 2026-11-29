@@ -318,7 +318,7 @@ class ComparisonApiIntegrationTest {
         // 다시 받아볼 수 없어야 한다.
         var relationA = cares.request(caregiver, accounts.patientInviteCode(personal));
         cares.accept(personal, relationA.getId());
-        em.flush();
+        em.clear();
 
         mvc.perform(post("/api/comparisons")
                         .header("Authorization", "Bearer " + caregiverToken)
@@ -333,7 +333,6 @@ class ComparisonApiIntegrationTest {
         UUID otherPatientId = patients.findByUserId(otherPersonal.getId()).orElseThrow().getId();
         var relationB = cares.request(caregiver, accounts.patientInviteCode(otherPersonal));
         cares.accept(otherPersonal, relationB.getId());
-        em.flush();
         em.clear();
 
         mvc.perform(post("/api/comparisons")
