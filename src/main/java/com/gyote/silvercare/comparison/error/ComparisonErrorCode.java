@@ -12,6 +12,8 @@ public enum ComparisonErrorCode implements ErrorCode {
     SAME_VISIT(HttpStatus.BAD_REQUEST, "COMPARISON_004", "같은 방문끼리는 비교할 수 없습니다."),
     VISIT_NOT_COMPARABLE(
             HttpStatus.BAD_REQUEST, "COMPARISON_005", "두 방문은 같은 개인의 기록이어야 합니다."),
+    REQUEST_ID_CONFLICT(
+            HttpStatus.CONFLICT, "COMPARISON_007", "이미 다른 비교에 사용된 요청 번호입니다."),
     AI_UNAVAILABLE(
             HttpStatus.SERVICE_UNAVAILABLE, "COMPARISON_006", "비교 처리를 요청하지 못했습니다. 잠시 후 다시 시도해 주세요.");
 

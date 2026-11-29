@@ -100,6 +100,16 @@ class ComparisonApiIntegrationTest {
                 "requestId", requestId));
     }
 
+    /** 보호자처럼 대상 개인을 함께 보내는 요청 본문입니다. */
+    String requestBody(UUID current, UUID previous, String requestId, UUID targetPatientId)
+            throws Exception {
+        return json.writeValueAsString(Map.of(
+                "patientId", targetPatientId.toString(),
+                "currentVisitId", current.toString(),
+                "previousVisitId", previous.toString(),
+                "requestId", requestId));
+    }
+
     /** AI가 기록하는 결과 칼럼을 JDBC로 재현합니다. 엔티티에서는 읽기 전용입니다. */
     void writeAiResult(UUID comparisonId, String resultStatus, int excluded, String reasons) {
         jdbc.update("""
@@ -304,5 +314,57 @@ class ComparisonApiIntegrationTest {
         for (String forbidden : new String[] {"abnormal", "isNormal", "interpretation", "referenceRange"}) {
             assertThat(body).doesNotContain(forbidden);
         }
+    }
+
+    @Test
+    void reusedRequestIdAcrossPatientsDoesNotLeakEarlierComparison() throws Exception {
+        // 보호자가 A와 연결된 동안 만든 비교를, A 관계가 끊긴 뒤 B 요청에 requestId만 실어
+        // 다시 받아볼 수 없어야 한다.
+        var relationA = cares.request(caregiver, accounts.patientInviteCode(personal));
+        cares.accept(personal, relationA.getId());
+        em.flush();
+
+        mvc.perform(post("/api/comparisons")
+                        .header("Authorization", "Bearer " + caregiverToken)
+                        .contentType("application/json")
+                        .content(requestBody(currentVisitId, previousVisitId, "cmp-reuse", patientId)))
+                .andExpect(status().isOk());
+
+        cares.revoke(personal, relationA.getId());
+        User otherPersonal = accounts.chooseRole(
+                accounts.loginOrRegister("cmp-other-" + UUID.randomUUID(), "다른 개인").getKakaoId(),
+                UserRole.PATIENT);
+        UUID otherPatientId = patients.findByUserId(otherPersonal.getId()).orElseThrow().getId();
+        var relationB = cares.request(caregiver, accounts.patientInviteCode(otherPersonal));
+        cares.accept(otherPersonal, relationB.getId());
+        em.flush();
+        em.clear();
+
+        mvc.perform(post("/api/comparisons")
+                        .header("Authorization", "Bearer " + caregiverToken)
+                        .contentType("application/json")
+                        .content(requestBody(currentVisitId, previousVisitId, "cmp-reuse", otherPatientId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("COMPARISON_007"));
+    }
+
+    @Test
+    void reusedRequestIdForSamePatientStillReturnsSameComparison() throws Exception {
+        // 같은 개인에 대한 같은 requestId는 그대로 멱등이어야 한다.
+        String first = mvc.perform(post("/api/comparisons")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content(requestBody(currentVisitId, previousVisitId, "cmp-idem")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String second = mvc.perform(post("/api/comparisons")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content(requestBody(currentVisitId, previousVisitId, "cmp-idem")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(json.readTree(first).get("comparisonId"))
+                .isEqualTo(json.readTree(second).get("comparisonId"));
     }
 }

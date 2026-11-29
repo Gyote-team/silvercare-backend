@@ -83,7 +83,15 @@ public class ComparisonCommandService {
             // 같은 requestId로 들어온 중복 요청은 새 비교를 만들지 않는다.
             var existing = comparisons.findByRequestedByUserIdAndRequestId(actor.getId(), requestId);
             if (existing.isPresent()) {
-                return existing.get();
+                // 앞의 resolveTargetPatient는 본문에 담겨 온 개인만 확인한다. 기존 비교가
+                // 다른 개인의 것이면, 그 개인에 대한 권한이 지금도 있는지는 확인된 바가
+                // 없으므로 그대로 돌려주지 않는다. 관계가 끊긴 뒤에도 requestId만 알면
+                // 예전 비교를 다시 받아볼 수 있게 되기 때문이다.
+                Comparison found = existing.get();
+                if (!patientId.equals(found.getPatientId())) {
+                    throw new BusinessException(ComparisonErrorCode.REQUEST_ID_CONFLICT);
+                }
+                return found;
             }
             requireComparableVisit(patientId, currentVisitId);
             requireComparableVisit(patientId, previousVisitId);
