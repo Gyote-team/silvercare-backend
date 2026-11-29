@@ -27,8 +27,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -48,7 +48,7 @@ import java.util.UUID;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ComparisonApiIntegrationTest {
 
     @Autowired MockMvc mvc;
@@ -90,7 +90,6 @@ class ComparisonApiIntegrationTest {
                 Visit.create(patientId, today, "병원", "내과", null, VisitStatus.DONE)).getId();
         previousVisitId = visits.save(Visit.create(
                 patientId, today.minusMonths(1), "병원", "내과", null, VisitStatus.DONE)).getId();
-        em.flush();
     }
 
     String requestBody(UUID current, UUID previous, String requestId) throws Exception {
@@ -112,7 +111,6 @@ class ComparisonApiIntegrationTest {
     UUID saveQueued(String requestId) {
         Comparison comparison = comparisons.save(Comparison.queued(
                 requestId, patientId, personal.getId(), currentVisitId, previousVisitId, null));
-        em.flush();
         return comparison.getId();
     }
 
@@ -134,7 +132,6 @@ class ComparisonApiIntegrationTest {
                         UserRole.PATIENT).getId()).orElseThrow().getId();
         UUID foreignVisit = visits.save(Visit.create(
                 strangerPatient, today, "병원", "내과", null, VisitStatus.DONE)).getId();
-        em.flush();
 
         mvc.perform(post("/api/comparisons")
                         .header("Authorization", "Bearer " + token)
@@ -199,7 +196,6 @@ class ComparisonApiIntegrationTest {
         UUID comparisonId = saveQueued("cmp-caregiver");
         var relation = cares.request(caregiver, accounts.patientInviteCode(personal));
         cares.accept(personal, relation.getId());
-        em.flush();
 
         mvc.perform(get("/api/comparisons/" + comparisonId + "/status")
                         .header("Authorization", "Bearer " + caregiverToken))
