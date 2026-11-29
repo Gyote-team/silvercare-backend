@@ -12,7 +12,9 @@ CREATE TABLE comparisons (
     job_status VARCHAR(20) NOT NULL DEFAULT 'QUEUED',
     result_status VARCHAR(20),
     excluded_item_count INTEGER NOT NULL DEFAULT 0,
-    excluded_reasons JSONB,
+    -- 제외 사유 코드 목록이다. Spring 엔티티가 그대로 읽을 수 있도록 JSONB 대신
+    -- 쉼표로 이은 문자열을 쓴다. 값은 enum 코드뿐이어서 쉼표가 들어가지 않는다.
+    excluded_reasons VARCHAR(500),
     current_step VARCHAR(50),
     progress INTEGER,
     failed_step VARCHAR(100),
