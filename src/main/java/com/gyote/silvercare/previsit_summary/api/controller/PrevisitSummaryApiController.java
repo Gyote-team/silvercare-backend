@@ -35,10 +35,6 @@ public class PrevisitSummaryApiController {
         String url="/api/ai-operations/"+id;
         return ResponseEntity.accepted().location(URI.create(url)).body(new PrevisitSummaryResponseDto.Accepted(id,url));
     }
-    /** 완료 전에는 결과 식별자를 반환하지 않는다. */
-    @GetMapping("/api/ai-operations/{requestId}")
-    public PrevisitSummaryResponseDto.Operation operation(@AuthenticationPrincipal OAuth2User principal,
-            @PathVariable UUID requestId) { return mapper.operation(queries.operation(actor(principal),requestId)); }
     /** 저장 결과 ID로 현재 허용된 요약과 근거만 반환한다. */
     @GetMapping("/api/previsit-summaries/{summaryId}")
     public PrevisitSummaryResponseDto.Detail detail(@AuthenticationPrincipal OAuth2User principal,
