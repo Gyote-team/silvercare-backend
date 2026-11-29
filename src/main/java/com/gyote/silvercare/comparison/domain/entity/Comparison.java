@@ -60,7 +60,13 @@ public class Comparison {
     @Column(name = "result_status", length = 20, insertable = false, updatable = false)
     private ResultStatus resultStatus;
 
-    @Column(name = "excluded_item_count", nullable = false, insertable = false, updatable = false)
+    @Column(
+            name = "excluded_item_count",
+            nullable = false,
+            insertable = false,
+            updatable = false,
+            columnDefinition = "integer default 0"
+    )
     private int excludedItemCount;
 
     /** 비교하지 못한 사유 코드를 쉼표로 이은 문자열입니다. AI 서버가 기록합니다. */
@@ -79,7 +85,12 @@ public class Comparison {
     @Column(name = "error_code", length = 100, insertable = false, updatable = false)
     private String errorCode;
 
-    @Column(nullable = false, insertable = false, updatable = false)
+    @Column(
+            nullable = false,
+            insertable = false,
+            updatable = false,
+            columnDefinition = "boolean default false"
+    )
     private boolean retryable;
 
     @Column(name = "created_at", nullable = false)
