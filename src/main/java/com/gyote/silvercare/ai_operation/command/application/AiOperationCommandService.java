@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 /**
  * AI 처리 재시도를 요청합니다.
  *
@@ -51,16 +53,24 @@ public class AiOperationCommandService {
      */
     @Transactional(propagation = Propagation.NEVER)
     public AiOperationRetryView retry(User actor, String requestId, String idempotencyKey) {
+        return retry(actor, requestId, idempotencyKey, null);
+    }
+
+    @Transactional(propagation = Propagation.NEVER)
+    public AiOperationRetryView retry(
+            User actor, String requestId, String idempotencyKey, UUID requestedByUserId
+    ) {
         // 원래 요청의 환자와 허용 범위를 현재 사용자 기준으로 다시 검증한다.
-        AiOperationExecution latest = queries.require(actor, requestId);
+        AiOperationExecution latest = queries.require(actor, requestId, requestedByUserId);
 
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
             AiOperationExecution reused = executions
-                    .findByRequestIdAndIdempotencyKey(requestId, idempotencyKey)
+                    .findByRequestedByUserIdAndRequestIdAndIdempotencyKey(
+                            latest.getRequestedByUserId(), requestId, idempotencyKey)
                     .orElse(null);
             if (reused != null) {
                 return view(reused.getRequestId(), reused.getExecutionNo(),
-                        reused.getJobStatus(), reused.getResultStatus());
+                        reused.getJobStatus(), reused.getResultStatus(), actor, latest);
             }
         }
 
@@ -80,7 +90,7 @@ public class AiOperationCommandService {
         }
         AiOperationRetryClient.RetryResult result;
         try {
-            result = client.requestRetry(requestId, idempotencyKey);
+            result = client.requestRetry(requestId, latest.getRequestedByUserId(), idempotencyKey);
         } catch (RuntimeException exception) {
             throw new BusinessException(AiOperationErrorCode.AI_UNAVAILABLE);
         }
@@ -91,12 +101,14 @@ public class AiOperationCommandService {
                 requestId,
                 result.executionNo(),
                 AiJobStatus.valueOf(result.jobStatus()),
-                result.resultStatus() == null ? null : ResultStatus.valueOf(result.resultStatus())
+                result.resultStatus() == null ? null : ResultStatus.valueOf(result.resultStatus()),
+                actor, latest
         );
     }
 
     private static AiOperationRetryView view(
-            String requestId, int executionNo, AiJobStatus jobStatus, ResultStatus resultStatus
+            String requestId, int executionNo, AiJobStatus jobStatus, ResultStatus resultStatus,
+            User actor, AiOperationExecution execution
     ) {
         return new AiOperationRetryView(
                 requestId,
@@ -104,6 +116,8 @@ public class AiOperationCommandService {
                 jobStatus,
                 resultStatus,
                 "/api/ai-operations/" + requestId
+                        + (actor.getId().equals(execution.getRequestedByUserId()) ? ""
+                        : "?requestedByUserId=" + execution.getRequestedByUserId())
         );
     }
 }

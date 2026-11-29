@@ -12,7 +12,8 @@ public enum AiOperationErrorCode implements ErrorCode {
     NOT_RETRYABLE(HttpStatus.CONFLICT, "AI_OPERATION_004", "다시 시도해도 결과가 달라지지 않는 요청입니다."),
     MAX_RETRIES_EXCEEDED(HttpStatus.CONFLICT, "AI_OPERATION_005", "재시도 횟수를 모두 사용했습니다."),
     AI_UNAVAILABLE(
-            HttpStatus.SERVICE_UNAVAILABLE, "AI_OPERATION_006", "재시도를 요청하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+            HttpStatus.SERVICE_UNAVAILABLE, "AI_OPERATION_006", "재시도를 요청하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    AMBIGUOUS_REQUEST(HttpStatus.CONFLICT, "AI_OPERATION_007", "조회할 AI 처리 요청의 요청자를 지정해 주세요.");
 
     private final HttpStatus status;
     private final String code;

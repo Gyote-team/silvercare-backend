@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -46,13 +47,14 @@ public class AiOperationApiController {
     @GetMapping("/{requestId}")
     public Object status(
             @AuthenticationPrincipal OAuth2User principal,
-            @PathVariable String requestId
+            @PathVariable String requestId,
+            @RequestParam(required = false) UUID requestedByUserId
     ) {
         User actor = actor(principal);
         try {
-            return mapper.toResponse(queries.status(actor, requestId));
+            return mapper.toResponse(queries.status(actor, requestId, requestedByUserId));
         } catch (BusinessException exception) {
-            if (exception.getErrorCode() != AiOperationErrorCode.NOT_FOUND) {
+            if (requestedByUserId != null || exception.getErrorCode() != AiOperationErrorCode.NOT_FOUND) {
                 throw exception;
             }
             return previsitStatus(actor, requestId, exception);
@@ -64,10 +66,12 @@ public class AiOperationApiController {
     public AiOperationRetryResponseDto retry(
             @AuthenticationPrincipal OAuth2User principal,
             @PathVariable String requestId,
+            @RequestParam(required = false) UUID requestedByUserId,
             @Valid @RequestBody(required = false) RetryAiOperationRequestDto body
     ) {
         String idempotencyKey = body == null ? null : body.idempotencyKey();
-        return mapper.toResponse(commands.retry(actor(principal), requestId, idempotencyKey));
+        return mapper.toResponse(commands.retry(
+                actor(principal), requestId, idempotencyKey, requestedByUserId));
     }
 
     /** 인증 정보에서 현재 요청 사용자를 조회합니다. */

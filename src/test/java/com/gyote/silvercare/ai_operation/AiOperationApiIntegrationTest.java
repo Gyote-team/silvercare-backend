@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.gyote.silvercare.global.auth.application.JwtService;
+import com.gyote.silvercare.care_relation.command.application.CareRelationCommandService;
 import com.gyote.silvercare.patient.domain.repository.PatientRepository;
 import com.gyote.silvercare.user.command.application.UserAccountService;
 import com.gyote.silvercare.user.domain.User;
@@ -41,6 +42,7 @@ class AiOperationApiIntegrationTest {
     @Autowired PatientRepository patients;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
+    @Autowired CareRelationCommandService cares;
 
     User personal;
     User stranger;
@@ -67,6 +69,15 @@ class AiOperationApiIntegrationTest {
             String requestId, int executionNo, String jobStatus, String errorCode,
             String failedStep, boolean retryable, String idempotencyKey
     ) {
+        writeExecutionFor(personal.getId(), patientId, requestId, executionNo,
+                jobStatus, errorCode, failedStep, retryable, idempotencyKey);
+    }
+
+    void writeExecutionFor(
+            UUID requester, UUID patient, String requestId, int executionNo,
+            String jobStatus, String errorCode, String failedStep,
+            boolean retryable, String idempotencyKey
+    ) {
         jdbc.update("""
                 INSERT INTO ai_operation_executions (id, request_id, execution_no, patient_id,
                         requested_by_user_id, operation_type, target_id, job_status, current_step,
@@ -74,7 +85,7 @@ class AiOperationApiIntegrationTest {
                         created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, 'RESULT_DOCUMENT', ?, ?, 'LLM_GENERATION', 70, ?, ?, ?, ?,
                         CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                """, UUID.randomUUID(), requestId, executionNo, patientId, personal.getId(),
+                """, UUID.randomUUID(), requestId, executionNo, patient, requester,
                 targetId, jobStatus, failedStep, errorCode, retryable, idempotencyKey);
         em.clear();
     }
@@ -227,5 +238,86 @@ class AiOperationApiIntegrationTest {
                         .content("{}"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("AI_OPERATION_006"));
+    }
+
+    @Test
+    void sameRequestIdSelectsEachRequestersOwnLatestExecution() throws Exception {
+        String request = "scope-" + UUID.randomUUID();
+        User other = accounts.chooseRole(accounts.loginOrRegister(
+                "op-other-" + UUID.randomUUID(), "다른 개인").getKakaoId(), UserRole.PATIENT);
+        UUID otherPatient = patients.findByUserId(other.getId()).orElseThrow().getId();
+        writeExecution(request, 3, "FAILED", "AI_TIMEOUT", "AI_GENERATION", true, null);
+        writeExecutionFor(other.getId(), otherPatient, request, 1,
+                "FAILED", "AI_TIMEOUT", "AI_GENERATION", true, null);
+
+        mvc.perform(get("/api/ai-operations/" + request)
+                        .header("Authorization", "Bearer " + jwt.create(other)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.retryCount").value(0));
+        mvc.perform(get("/api/ai-operations/" + request)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.retryCount").value(2));
+        // B reaches its own retry validation, rather than A's permission check.
+        mvc.perform(post("/api/ai-operations/" + request + "/retry")
+                        .header("Authorization", "Bearer " + jwt.create(other))
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("AI_OPERATION_006"));
+        mvc.perform(get("/api/ai-operations/" + request)
+                        .param("requestedByUserId", personal.getId().toString())
+                        .header("Authorization", "Bearer " + jwt.create(other)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void sameRetryKeyIsScopedToTheSelectedRequester() throws Exception {
+        String request = "retry-scope-" + UUID.randomUUID();
+        User other = accounts.chooseRole(accounts.loginOrRegister(
+                "op-retry-other-" + UUID.randomUUID(), "다른 개인").getKakaoId(), UserRole.PATIENT);
+        UUID otherPatient = patients.findByUserId(other.getId()).orElseThrow().getId();
+        writeExecution(request, 4, "SUCCEEDED", null, null, false, "shared-key");
+        writeExecutionFor(other.getId(), otherPatient, request, 2,
+                "QUEUED", null, null, false, "shared-key");
+
+        mvc.perform(post("/api/ai-operations/" + request + "/retry")
+                        .header("Authorization", "Bearer " + jwt.create(other))
+                        .contentType("application/json").content("{\"idempotencyKey\":\"shared-key\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionNo").value(2))
+                .andExpect(jsonPath("$.jobStatus").value("QUEUED"));
+    }
+
+    @Test
+    void caregiverSharedAccessRemainsCheckedAndAmbiguityRequiresRequester() throws Exception {
+        String request = "shared-" + UUID.randomUUID();
+        var relation = cares.request(stranger, accounts.patientInviteCode(personal));
+        cares.accept(personal, relation.getId());
+        writeExecution(request, 2, "QUEUED", null, null, false, "shared-key");
+        mvc.perform(get("/api/ai-operations/" + request)
+                        .header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isOk());
+
+        User anotherRequester = accounts.chooseRole(accounts.loginOrRegister(
+                "op-shared-owner-" + UUID.randomUUID(), "보호자").getKakaoId(), UserRole.CAREGIVER);
+        writeExecutionFor(anotherRequester.getId(), patientId, request, 3,
+                "SUCCEEDED", null, null, false, null);
+        mvc.perform(get("/api/ai-operations/" + request)
+                        .header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("AI_OPERATION_007"));
+        mvc.perform(post("/api/ai-operations/" + request + "/retry")
+                        .param("requestedByUserId", personal.getId().toString())
+                        .header("Authorization", "Bearer " + strangerToken)
+                        .contentType("application/json").content("{\"idempotencyKey\":\"shared-key\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executionNo").value(2))
+                .andExpect(jsonPath("$.statusUrl").value("/api/ai-operations/" + request
+                        + "?requestedByUserId=" + personal.getId()));
+        cares.revoke(personal, relation.getId());
+        mvc.perform(get("/api/ai-operations/" + request)
+                        .param("requestedByUserId", personal.getId().toString())
+                        .header("Authorization", "Bearer " + strangerToken))
+                .andExpect(status().isForbidden());
     }
 }

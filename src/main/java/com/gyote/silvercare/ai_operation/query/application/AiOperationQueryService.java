@@ -14,6 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.UUID;
 
 /**
  * AI 처리 상태를 조회합니다.
@@ -44,7 +46,11 @@ public class AiOperationQueryService {
 
     /** 그 요청의 최신 실행 상태와 실패 단계를 반환합니다. */
     public AiOperationStatusView status(User actor, String requestId) {
-        AiOperationExecution execution = require(actor, requestId);
+        return status(actor, requestId, null);
+    }
+
+    public AiOperationStatusView status(User actor, String requestId, UUID requestedByUserId) {
+        AiOperationExecution execution = require(actor, requestId, requestedByUserId);
         return new AiOperationStatusView(
                 execution.getRequestId(),
                 execution.getOperationType(),
@@ -63,9 +69,36 @@ public class AiOperationQueryService {
 
     /** 최신 실행을 찾고 현재 사용자의 접근 권한을 확인합니다. */
     public AiOperationExecution require(User actor, String requestId) {
+        return require(actor, requestId, null);
+    }
+
+    public AiOperationExecution require(User actor, String requestId, UUID requestedByUserId) {
         AiOperationExecution execution = executions
-                .findFirstByRequestIdOrderByExecutionNoDesc(requestId)
-                .orElseThrow(() -> new BusinessException(AiOperationErrorCode.NOT_FOUND));
+                .findFirstByRequestedByUserIdAndRequestIdOrderByExecutionNoDesc(
+                        requestedByUserId == null ? actor.getId() : requestedByUserId, requestId)
+                .orElse(null);
+        if (execution == null && requestedByUserId == null) {
+            // Preserve patient/caregiver access to an unambiguous shared request.
+            // Never choose another requester's execution just because its number is higher.
+            var candidates = executions.findByRequestIdOrderByExecutionNoDesc(requestId);
+            Map<UUID, AiOperationExecution> accessible = new LinkedHashMap<>();
+            for (AiOperationExecution candidate : candidates) {
+                if (permissions.hasDocumentAccess(actor, candidate.getPatientId())) {
+                    accessible.putIfAbsent(candidate.getRequestedByUserId(), candidate);
+                }
+            }
+            if (accessible.size() > 1) {
+                throw new BusinessException(AiOperationErrorCode.AMBIGUOUS_REQUEST);
+            }
+            if (accessible.isEmpty()) {
+                throw new BusinessException(candidates.isEmpty()
+                        ? AiOperationErrorCode.NOT_FOUND : AiOperationErrorCode.ACCESS_DENIED);
+            }
+            execution = accessible.values().iterator().next();
+        }
+        if (execution == null) {
+            throw new BusinessException(AiOperationErrorCode.NOT_FOUND);
+        }
         if (!permissions.hasDocumentAccess(actor, execution.getPatientId())) {
             throw new BusinessException(AiOperationErrorCode.ACCESS_DENIED);
         }
