@@ -124,6 +124,14 @@ class ComparisonApiIntegrationTest {
         return comparison.getId();
     }
 
+    UUID saveSucceeded(String requestId, UUID targetPatientId, UUID requesterId) {
+        Comparison comparison = comparisons.save(Comparison.queued(
+                requestId, targetPatientId, requesterId, currentVisitId, previousVisitId, null));
+        UUID comparisonId = comparison.getId();
+        writeAiResult(comparisonId, "COMPLETE", 0, "");
+        return comparisonId;
+    }
+
     @Test
     void sameVisitIsRejected() throws Exception {
         mvc.perform(post("/api/comparisons")
@@ -320,6 +328,8 @@ class ComparisonApiIntegrationTest {
         cares.accept(personal, relationA.getId());
         em.clear();
 
+        saveSucceeded("cmp-reuse", patientId, caregiver.getId());
+
         mvc.perform(post("/api/comparisons")
                         .header("Authorization", "Bearer " + caregiverToken)
                         .contentType("application/json")
@@ -346,6 +356,7 @@ class ComparisonApiIntegrationTest {
     @Test
     void reusedRequestIdForSamePatientStillReturnsSameComparison() throws Exception {
         // 같은 개인에 대한 같은 requestId는 그대로 멱등이어야 한다.
+        UUID expectedComparisonId = saveSucceeded("cmp-idem", patientId, personal.getId());
         String first = mvc.perform(post("/api/comparisons")
                         .header("Authorization", "Bearer " + token)
                         .contentType("application/json")
@@ -359,6 +370,8 @@ class ComparisonApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
+        assertThat(json.readTree(first).get("comparisonId").asText())
+                .isEqualTo(expectedComparisonId.toString());
         assertThat(json.readTree(first).get("comparisonId"))
                 .isEqualTo(json.readTree(second).get("comparisonId"));
     }
