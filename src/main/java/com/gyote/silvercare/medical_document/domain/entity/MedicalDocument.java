@@ -3,6 +3,7 @@ package com.gyote.silvercare.medical_document.domain.entity;
 import com.gyote.silvercare.global.exception.BusinessException;
 import com.gyote.silvercare.global.status.DocumentStatus;
 import com.gyote.silvercare.global.type.DocumentType;
+import com.gyote.silvercare.medical_document.domain.DocumentIndexStatus;
 import com.gyote.silvercare.medical_document.error.MedicalDocumentErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -84,6 +85,14 @@ public class MedicalDocument {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private DocumentStatus status;
+
+    // AI 서버가 기록하고 Spring은 읽기만 합니다. 다른 필드를 저장할 때 AI가 쓴 값을 덮어쓰지 않도록 INSERT·UPDATE에서 뺍니다.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "index_status", length = 20, insertable = false, updatable = false)
+    private DocumentIndexStatus indexStatus;
+
+    @Column(name = "index_error_code", length = 100, insertable = false, updatable = false)
+    private String indexErrorCode;
 
     @Column(name = "status_changed_at", nullable = false)
     private Instant statusChangedAt;

@@ -1,5 +1,6 @@
 package com.gyote.silvercare.medical_document.domain.entity;
 
+import com.gyote.silvercare.global.status.ResultStatus;
 import com.gyote.silvercare.medical_document.domain.DocumentAnalysisStatus;
 
 import jakarta.persistence.Column;
@@ -40,6 +41,11 @@ public class DocumentAnalysis {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private DocumentAnalysisStatus status;
+
+    // AI 서버가 기록하고 Spring은 읽기만 합니다. 재시도·실패 기록 때 AI가 쓴 값을 덮어쓰지 않도록 INSERT·UPDATE에서 뺍니다.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "analysis_result_status", length = 20, insertable = false, updatable = false)
+    private ResultStatus analysisResultStatus;
 
     @Column(precision = 5, scale = 4)
     private BigDecimal confidence;
