@@ -32,7 +32,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, UUID> {
                 + " ((s.repeatFrequency=com.gyote.silvercare.schedule.domain.RepeatFrequency.NONE"
                 + " and s.startsAt>=:start) or"
                 + " (s.repeatFrequency<>com.gyote.silvercare.schedule.domain.RepeatFrequency.NONE"
-                + " and s.repeatUntil>=:day)) order by s.id")
+                + " and (s.repeatUntil is null or s.repeatUntil>=:day))) order by s.id")
     java.util.List<UUID> findMedicationNotificationCandidates(
             @org.springframework.data.repository.query.Param("start") java.time.Instant start,
             @org.springframework.data.repository.query.Param("now") java.time.Instant now,

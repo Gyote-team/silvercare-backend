@@ -21,6 +21,8 @@ import com.gyote.silvercare.user.command.application.UserAccountService;
 import com.gyote.silvercare.user.domain.*;
 
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -66,6 +68,35 @@ class MedicationNotificationApiTest {
         outsider = user(UserRole.CAREGIVER);
         patient = patients.findByUserId(person.getId()).orElseThrow().getId();
         now = Instant.now();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = RepeatFrequency.class,
+            names = {"DAILY", "WEEKLY"})
+    void legacyRepeatWithoutEndIsScannedAndNotifiedOnce(RepeatFrequency frequency)
+            throws Exception {
+        var start = now.minusSeconds(30).atZone(ZoneId.of("Asia/Seoul"));
+        var previous =
+                frequency == RepeatFrequency.WEEKLY ? start.minusWeeks(1) : start.minusDays(1);
+        var schedule =
+                schedule(
+                        ScheduleType.MEDICATION,
+                        previous.toInstant(),
+                        frequency,
+                        start.toLocalDate().plusDays(30));
+        // 현재 등록 API·DB 제약은 종료일 필수다. 이전 데이터의 null을 H2에서 재현해 조회 경로를 방어한다.
+        db.update("update schedules set repeat_until=null where id=?", schedule.getId());
+        var candidates =
+                schedules.findMedicationNotificationCandidates(
+                        now.minusSeconds(300),
+                        now,
+                        now.minusSeconds(300).atZone(ZoneId.of("Asia/Seoul")).toLocalDate(),
+                        org.springframework.data.domain.PageRequest.of(0, 10000));
+        assertThat(candidates).contains(schedule.getId());
+        assertThat(commands.generate(schedule.getId(), now)).isEqualTo(1);
+        assertThat(commands.generate(schedule.getId(), now)).isZero();
+        assertThat(list(person).path("unreadCount").asInt()).isEqualTo(1);
     }
 
     User user(UserRole role) {

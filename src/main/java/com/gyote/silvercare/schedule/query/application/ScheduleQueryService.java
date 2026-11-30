@@ -75,7 +75,7 @@ public class ScheduleQueryService {
                 s.getVersion());
     }
 
-    /** 한국 시간의 같은 시각을 유지하며 종료일 이내의 다음 복약 일시를 계산한다. */
+    /** 한국 시간의 같은 시각을 유지하고, 종료일이 있으면 그 날짜 이내의 다음 복약 일시를 계산한다. */
     public static Instant nextOccurrence(Schedule s, Instant now) {
         if (s.getStatus() != ScheduleStatus.SCHEDULED) return null;
         if (s.getRepeatFrequency() == RepeatFrequency.NONE) return s.getStartsAt();
@@ -91,6 +91,8 @@ public class ScheduleQueryService {
                                 start.toLocalDate(), now.atZone(zone).toLocalDate()));
         var next = start.plusDays((days / step) * step);
         if (next.toInstant().isBefore(now)) next = next.plusDays(step);
-        return next.toLocalDate().isAfter(s.getRepeatUntil()) ? null : next.toInstant();
+        return s.getRepeatUntil() != null && next.toLocalDate().isAfter(s.getRepeatUntil())
+                ? null
+                : next.toInstant();
     }
 }
