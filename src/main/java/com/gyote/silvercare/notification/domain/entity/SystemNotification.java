@@ -21,8 +21,7 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor
 public class SystemNotification {
-    @Id
-    private UUID id;
+    @Id private UUID id;
 
     @Column(name = "recipient_user_id", nullable = false)
     private UUID recipientUserId;
@@ -51,6 +50,21 @@ public class SystemNotification {
         this.message = message;
         this.path = path;
         createdAt = Instant.now();
+    }
+
+    @Column(name = "medication_notification_id")
+    private UUID medicationNotificationId;
+
+    /** 복약 회차의 앱 알림을 생성한다. 잠금 화면에는 이 상세 경로를 보내지 않는다. */
+    public static SystemNotification medication(UUID recipient, String path, UUID delivery) {
+        var notice =
+                new SystemNotification(
+                        recipient,
+                        SystemActivityType.MEDICATION_DUE,
+                        "복약 시간이 되었어요. 일정을 확인해 주세요.",
+                        path);
+        notice.medicationNotificationId = delivery;
+        return notice;
     }
 
     /** 자신의 알림을 읽음 처리한다. 재요청도 같은 결과를 유지한다. */

@@ -33,6 +33,9 @@ public class SystemNotificationListener {
         var patient = patients.findById(event.patientId()).orElseThrow();
         var recipient =
                 switch (event.type()) {
+                    case MEDICATION_DUE ->
+                            throw new IllegalArgumentException(
+                                    "Medication reminders use the occurrence pipeline");
                     case RELATION_ACCEPTED, RELATION_REJECTED -> event.caregiverId();
                     case RELATION_REVOKED ->
                             patient.getUserId().equals(event.actorId())
@@ -49,6 +52,9 @@ public class SystemNotificationListener {
                 actor
                         + " 님"
                         + switch (event.type()) {
+                            case MEDICATION_DUE ->
+                                    throw new IllegalArgumentException(
+                                            "Medication reminders use the occurrence pipeline");
                             case RELATION_REQUESTED -> "이 보호자 연결을 요청했어요.";
                             case RELATION_ACCEPTED -> "이 연결 요청을 수락했어요.";
                             case RELATION_REJECTED -> "이 연결 요청을 거절했어요.";

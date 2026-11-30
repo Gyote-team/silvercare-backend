@@ -61,6 +61,14 @@ logging:
     org.springframework.security.oauth2: INFO
 
 silvercare:
+  medication:
+    enabled: ${MEDICATION_NOTIFICATIONS_ENABLED:false}
+    internal-token: ${MEDICATION_INTERNAL_TOKEN:}
+  push:
+    enabled: ${WEB_PUSH_ENABLED:false}
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:}
   previsit:
     enabled: ${PREVISIT_ENABLED:false}
     processing-enabled: ${PREVISIT_PROCESSING_ENABLED:true}

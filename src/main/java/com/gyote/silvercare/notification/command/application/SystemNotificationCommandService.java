@@ -23,7 +23,7 @@ public class SystemNotificationCommandService {
     @Transactional
     public void read(UUID recipient, UUID id) {
         notifications
-                .findByIdAndRecipientUserId(id, recipient)
+                .findVisibleById(recipient, id)
                 .orElseThrow(() -> new BusinessException(SystemNotificationErrorCode.NOT_FOUND))
                 .markRead();
     }
@@ -31,8 +31,6 @@ public class SystemNotificationCommandService {
     /** 본인 계정의 미읽음 알림을 모두 읽음 처리한다. */
     @Transactional
     public void readAll(UUID recipient) {
-        notifications
-                .findByRecipientUserIdAndReadAtIsNull(recipient)
-                .forEach(SystemNotification::markRead);
+        notifications.findUnreadVisible(recipient).forEach(SystemNotification::markRead);
     }
 }
