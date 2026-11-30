@@ -1,5 +1,6 @@
 package com.gyote.silvercare.voice_recording.infrastructure;
 
+import com.gyote.silvercare.global.config.ConditionalOnLocalStorage;
 import com.gyote.silvercare.global.exception.BusinessException;
 import com.gyote.silvercare.voice_recording.domain.VoiceStoragePort;
 import com.gyote.silvercare.voice_recording.error.VoiceRecordingErrorCode;
@@ -12,6 +13,7 @@ import java.nio.file.*;
 
 /** 외부에 공개하지 않는 공유 Object Storage의 음성 영역. */
 @Component
+@ConditionalOnLocalStorage
 public class VoiceStorage implements VoiceStoragePort {
     private final Path root;
 

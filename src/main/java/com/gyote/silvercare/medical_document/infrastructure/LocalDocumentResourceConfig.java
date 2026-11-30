@@ -1,5 +1,6 @@
 package com.gyote.silvercare.medical_document.infrastructure;
 
+import com.gyote.silvercare.global.config.ConditionalOnLocalStorage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
@@ -9,6 +10,7 @@ import java.nio.file.Path;
 
 /** 로컬 개발 저장소의 문서·렌더링 페이지를 브라우저에서 표시한다. */
 @Configuration
+@ConditionalOnLocalStorage
 public class LocalDocumentResourceConfig implements WebMvcConfigurer {
 
     private static final String DEFAULT_ROOT = "./data/object-storage";
