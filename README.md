@@ -36,6 +36,13 @@ docker compose up -d
 - API 및 카카오 콜백: `http://localhost:8080`
 - 웹 화면: `http://localhost:3000`
 
+## 원본 저장소 설정
+
+- `STORAGE_TYPE`을 비우거나 `local`로 두면 `STORAGE_LOCAL_ROOT` 폴더에 저장합니다. `s3`이면 `S3_BUCKET`에 저장하며, 버킷이 비어 있으면 앱이 시작되지 않습니다.
+- `AWS_REGION`을 비우면 `ap-northeast-2`를 사용합니다.
+- 인증은 AWS SDK 기본 자격 증명 체인을 사용합니다. 로컬은 `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY` 환경변수, 배포 서버는 IAM 역할을 씁니다. 액세스 키를 설정 파일이나 코드에 두지 않습니다.
+- Cloudflare R2, MinIO 같은 S3 호환 저장소는 `S3_ENDPOINT`에 `https://` 같은 스킴을 포함한 주소를 넣습니다(R2는 `AWS_REGION=auto`). 비우면 AWS 기본 주소를 사용합니다.
+
 ## 테스트
 
 ```powershell
