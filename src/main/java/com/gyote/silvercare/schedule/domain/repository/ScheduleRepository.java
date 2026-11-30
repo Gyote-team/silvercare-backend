@@ -15,4 +15,27 @@ public interface ScheduleRepository extends JpaRepository<Schedule, UUID> {
 
     /** 대상 개인의 삭제되지 않은 반복 규칙을 페이지로 조회한다. */
     Page<Schedule> findByPatientIdAndDeletedAtIsNull(UUID patientId, Pageable pageable);
+
+    /** 같은 일정의 중복 알림 생성과 일정 변경을 직렬화한다. */
+    @org.springframework.data.jpa.repository.Lock(
+            jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select s from Schedule s where s.id=:id")
+    Optional<Schedule> findForNotificationUpdate(
+            @org.springframework.data.repository.query.Param("id") UUID id);
+
+    /** 유효한 복약 일정 중 현재 지연 허용 구간과 겹칠 수 있는 행만 안정된 ID 순으로 조회한다. */
+    @org.springframework.data.jpa.repository.Query(
+            "select s.id from Schedule s where s.deletedAt is null and"
+                + " s.status=com.gyote.silvercare.schedule.domain.ScheduleStatus.SCHEDULED and"
+                + " s.scheduleType=com.gyote.silvercare.schedule.domain.ScheduleType.MEDICATION and"
+                + " s.startsAt<=:now and"
+                + " ((s.repeatFrequency=com.gyote.silvercare.schedule.domain.RepeatFrequency.NONE"
+                + " and s.startsAt>=:start) or"
+                + " (s.repeatFrequency<>com.gyote.silvercare.schedule.domain.RepeatFrequency.NONE"
+                + " and s.repeatUntil>=:day)) order by s.id")
+    java.util.List<UUID> findMedicationNotificationCandidates(
+            @org.springframework.data.repository.query.Param("start") java.time.Instant start,
+            @org.springframework.data.repository.query.Param("now") java.time.Instant now,
+            @org.springframework.data.repository.query.Param("day") java.time.LocalDate day,
+            Pageable page);
 }

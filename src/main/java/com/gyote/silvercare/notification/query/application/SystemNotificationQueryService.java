@@ -22,10 +22,7 @@ public class SystemNotificationQueryService {
     @Transactional(readOnly = true)
     public SystemNotificationPageView list(UUID recipient) {
         return new SystemNotificationPageView(
-                notifications
-                        .findByRecipientUserIdOrderByCreatedAtDescIdDesc(
-                                recipient, PageRequest.of(0, 50))
-                        .stream()
+                notifications.findVisible(recipient, PageRequest.of(0, 50)).stream()
                         .map(
                                 n ->
                                         new SystemNotificationPageView.Item(
@@ -36,6 +33,6 @@ public class SystemNotificationQueryService {
                                                 n.getCreatedAt(),
                                                 n.getReadAt()))
                         .toList(),
-                notifications.countByRecipientUserIdAndReadAtIsNull(recipient));
+                notifications.countUnreadVisible(recipient));
     }
 }

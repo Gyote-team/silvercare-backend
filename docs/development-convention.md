@@ -9,7 +9,7 @@ src/main/java/com/gyote/silvercare/
 ├─ global/                           # 인증·설정·공통 예외·공통 웹 진입점
 ├─ user/                             # 회원·역할
 ├─ care_relation/                    # 개인-보호자 연결
-├─ notification/                     # 시스템 알림 조회·읽음 및 활동 이벤트
+├─ notification/                     # 시스템·복약 알림 조회·읽음·발송 및 웹 푸시 구독
 ├─ health_record/                    # 건강기록 CRUD 및 권한 검증
 ├─ visit/                            # 병원 방문 CRUD·취소 및 하위 자료 참조 조회
 ├─ medical_document/                 # 의료 문서·업로드 메타데이터 (구조 준비)
