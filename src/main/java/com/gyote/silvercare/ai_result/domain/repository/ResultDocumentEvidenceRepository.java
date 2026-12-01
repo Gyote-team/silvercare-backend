@@ -14,7 +14,7 @@ public interface ResultDocumentEvidenceRepository extends Repository<AiResultDoc
     @Query(value = """
             WITH ranked_evidence AS (
                 SELECT CAST(ei.id AS VARCHAR) AS "itemId", CAST(d.id AS VARCHAR) AS "documentId",
-                       dp.page_no AS "pageNo", ei.normalized_name AS "label", ei.raw_value AS "rawValue",
+                       dp.page_no AS "pageNo", ei.item_type AS "itemType", ei.normalized_name AS "label", ei.raw_value AS "rawValue",
                        ei.unit AS "unit", ei.reference_range AS "referenceRange", ei.source_text AS "sourceText",
                        ROW_NUMBER() OVER (PARTITION BY d.id ORDER BY ei.created_at DESC, ei.id DESC) AS item_rank,
                        d.created_at AS document_created_at
@@ -33,7 +33,7 @@ public interface ResultDocumentEvidenceRepository extends Repository<AiResultDoc
                   AND d.id IN (:documentIds)
                   AND d.deleted_at IS NULL
             )
-            SELECT "itemId", "documentId", "pageNo", "label", "rawValue", "unit",
+            SELECT "itemId", "documentId", "pageNo", "itemType", "label", "rawValue", "unit",
                    "referenceRange", "sourceText"
             FROM ranked_evidence
             ORDER BY item_rank, document_created_at DESC, "documentId" DESC
@@ -50,6 +50,9 @@ public interface ResultDocumentEvidenceRepository extends Repository<AiResultDoc
 
         /** 근거가 위치한 문서 페이지 번호를 반환한다. */
         Integer getPageNo();
+
+        /** 추출 항목의 원래 분류다. 복약 질문은 MEDICATION 근거만 답변에 사용한다. */
+        String getItemType();
 
         /** 추출 항목의 정규화된 이름을 반환한다. */
         String getLabel();

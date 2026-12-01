@@ -27,7 +27,7 @@ public class ExtractedItemEvidenceRetriever implements AiEvidenceRetriever {
     private AiResultGenerationClient.Evidence toEvidence(ResultDocumentEvidenceRepository.EvidenceRow row) {
         return new AiResultGenerationClient.Evidence(
                 UUID.randomUUID(), "EXTRACTED_ITEM", UUID.fromString(row.getItemId()),
-                UUID.fromString(row.getDocumentId()), row.getPageNo(), row.getLabel(), row.getSourceText(),
+                UUID.fromString(row.getDocumentId()), row.getPageNo(), row.getItemType(), row.getLabel(), row.getSourceText(),
                 row.getRawValue(), row.getUnit(), row.getReferenceRange()
         );
     }

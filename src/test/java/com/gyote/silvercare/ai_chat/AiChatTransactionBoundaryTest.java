@@ -67,7 +67,7 @@ class AiChatTransactionBoundaryTest {
                     List.of(new AiResultGenerationClient.Sentence("확인한 내용입니다.", List.of(citationId))),
                     false, false, null, null, null, type,
                     List.of(new AiResultGenerationClient.Evidence(citationId, "DOCUMENT_CHUNK",
-                            chunkId, documentId, 2, null, "청크 원문", null, null, null)));
+                            chunkId, documentId, 2, null, null, "청크 원문", null, null, null)));
         });
 
         var conversation = chats.ask(actor, session.getId(), "결과를 알려줘", type, List.of(documentId));
@@ -185,7 +185,7 @@ class AiChatTransactionBoundaryTest {
 
     private AiResultGenerationClient.Evidence evidence() {
         return new AiResultGenerationClient.Evidence(UUID.randomUUID(), "EXTRACTED_ITEM",
-                UUID.randomUUID(), UUID.randomUUID(), 1, "검사", "검사 결과", "1", "mg", "0-2");
+                UUID.randomUUID(), UUID.randomUUID(), 1, "LAB_VALUE", "검사", "검사 결과", "1", "mg", "0-2");
     }
 
 }

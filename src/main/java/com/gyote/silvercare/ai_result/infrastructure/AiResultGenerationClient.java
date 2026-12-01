@@ -63,6 +63,8 @@ public class AiResultGenerationClient {
             @JsonProperty("document_id") UUID documentId,
             @JsonAlias("pageNo")
             @JsonProperty("page_no") Integer pageNo,
+            @JsonAlias("itemType")
+            @JsonProperty("item_type") String itemType,
             String label,
             @JsonAlias("sourceText")
             @JsonProperty("source_text") String sourceText,
