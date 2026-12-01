@@ -19,7 +19,8 @@ public record ScheduleWriteRequestDto(
         Integer repeatInterval,
         LocalDate repeatUntil,
         ScheduleStatus status,
-        Long version) {
+        Long version,
+        Boolean notificationEnabled) {
     /** HTTP 입력을 API와 독립된 일정 규칙으로 변환한다. */
     public ScheduleInput toInput() {
         return new ScheduleInput(
@@ -29,6 +30,7 @@ public record ScheduleWriteRequestDto(
                 endsAt,
                 repeatFrequency,
                 repeatInterval,
-                repeatUntil);
+                repeatUntil,
+                notificationEnabled);
     }
 }

@@ -45,6 +45,7 @@ public class MedicationReminderCommandService {
         var s = schedules.findForNotificationUpdate(id).orElse(null);
         if (s == null
                 || s.getDeletedAt() != null
+                || !s.isNotificationEnabled()
                 || s.getStatus() != ScheduleStatus.SCHEDULED
                 || s.getScheduleType() != ScheduleType.MEDICATION) return 0;
         Instant at = ScheduleQueryService.nextOccurrence(s, now.minus(GRACE));
@@ -79,12 +80,16 @@ public class MedicationReminderCommandService {
     /** 대기 푸시를 잠그고 일정·연결·구독을 재검증한 뒤 한 번 전송한다. 실패는 앱 알림과 분리해 보존한다. */
     @Transactional
     public void send(UUID id) {
+        var scheduleId = deliveries.findScheduleIdById(id).orElse(null);
+        if (scheduleId == null) return;
+        // 생성·수정과 같은 순서로 일정 → 발송 행을 잠가 교착과 설정 변경 후 발송을 막는다.
+        var s = schedules.findForNotificationUpdate(scheduleId).orElse(null);
         var d = deliveries.findForUpdate(id).orElse(null);
         if (d == null || !d.getStatus().equals("PENDING") || !d.getChannel().equals("PUSH")) return;
-        var s = schedules.findForNotificationUpdate(d.getScheduleId()).orElse(null);
         var sub = subscriptions.findById(d.getSubscriptionId()).orElse(null);
         if (s == null
                 || s.getDeletedAt() != null
+                || !s.isNotificationEnabled()
                 || s.getStatus() != ScheduleStatus.SCHEDULED
                 || s.getScheduleType() != ScheduleType.MEDICATION
                 || sub == null

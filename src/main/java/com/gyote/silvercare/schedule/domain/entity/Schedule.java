@@ -90,6 +90,9 @@ public class Schedule {
     @Column(name = "deleted_by_user_id")
     private UUID deletedByUserId;
 
+    @Column(name = "notification_enabled", nullable = false)
+    private boolean notificationEnabled;
+
     @Version private long version;
 
     /** 검증된 입력으로 수동 일정 또는 승인 후보의 한 시간대를 생성한다. */
@@ -117,6 +120,9 @@ public class Schedule {
                 || input.startsAt() == null
                 || input.repeatFrequency() == null
                 || input.repeatInterval() == null)
+            throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
+        if (Boolean.TRUE.equals(input.notificationEnabled())
+                && input.scheduleType() != ScheduleType.MEDICATION)
             throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
         Instant earliest = Instant.parse("1999-12-31T15:00:00Z");
         Instant latest = Instant.parse("2100-12-31T15:00:00Z");
@@ -174,6 +180,9 @@ public class Schedule {
     private void apply(ScheduleInput input) {
         validate(input);
         title = input.title().trim();
+        if (input.scheduleType() != ScheduleType.MEDICATION) notificationEnabled = false;
+        else if (input.notificationEnabled() != null) notificationEnabled = input.notificationEnabled();
+        else if (scheduleType != ScheduleType.MEDICATION) notificationEnabled = true;
         scheduleType = input.scheduleType();
         startsAt = input.startsAt();
         endsAt = input.endsAt();

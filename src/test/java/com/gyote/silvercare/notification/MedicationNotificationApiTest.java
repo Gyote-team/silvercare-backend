@@ -99,6 +99,74 @@ class MedicationNotificationApiTest {
         assertThat(list(person).path("unreadCount").asInt()).isEqualTo(1);
     }
 
+    @Test
+    void disabledScheduleIsSkippedAndOldClientUpdatesPreserveItsPreference() throws Exception {
+        var s = due();
+        updatePreference(s, false);
+        assertThat(commands.generate(s.getId(), now)).isZero();
+        assertThat(schedules.findMedicationNotificationCandidates(now.minusSeconds(300), now,
+                now.atZone(ZoneId.of("Asia/Seoul")).toLocalDate(),
+                org.springframework.data.domain.PageRequest.of(0, 10000))).doesNotContain(s.getId());
+        var disabled = schedules.findById(s.getId()).orElseThrow();
+        updatePreference(disabled, null);
+        assertThat(schedules.findById(s.getId()).orElseThrow().isNotificationEnabled()).isFalse();
+        mvc.perform(get("/api/schedules/" + s.getId()).header("Authorization", token(person)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.notificationEnabled").value(false));
+        updatePreference(schedules.findById(s.getId()).orElseThrow(), true);
+        assertThat(commands.generate(s.getId(), now)).isEqualTo(1);
+    }
+
+    @Test
+    void turningOffCancelsQueuedPushAndTurningBackOnDoesNotReviveIt() throws Exception {
+        when(push.enabled()).thenReturn(true);
+        subscribe(person, "schedule-setting");
+        var s = due();
+        commands.generate(s.getId(), now);
+        var pending = deliveries.findPushPending(org.springframework.data.domain.PageRequest.of(0, 1000))
+                .stream().map(deliveries::findById).map(Optional::orElseThrow)
+                .filter(d -> d.getScheduleId().equals(s.getId())).findFirst().orElseThrow();
+        updatePreference(s, false);
+        assertThat(deliveries.findById(pending.getId()).orElseThrow().getStatus()).isEqualTo("CANCELED");
+        updatePreference(schedules.findById(s.getId()).orElseThrow(), true);
+        commands.send(pending.getId());
+        verify(push, never()).send(any(), any(), any());
+        assertThat(list(person).path("items").size()).isEqualTo(1);
+    }
+
+    @Test
+    void oldCreatesKeepMedicationDefaultAndOtherTypesCannotEnableMedicationReminders() throws Exception {
+        var s = due();
+        var body = preferenceBody(s, null);
+        body.remove("version");
+        mvc.perform(post("/api/schedules").header("Authorization", token(person))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.notificationEnabled").value(true));
+        body.put("scheduleType", "PERSONAL");
+        body.put("notificationEnabled", true);
+        mvc.perform(post("/api/schedules").header("Authorization", token(person))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/schedules/" + s.getId()).header("Authorization", token(outsider))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(preferenceBody(s, false))))
+                .andExpect(status().isForbidden());
+    }
+
+    private Map<String, Object> preferenceBody(Schedule s, Boolean enabled) {
+        var body = new HashMap<String, Object>();
+        body.put("title", s.getTitle()); body.put("scheduleType", s.getScheduleType());
+        body.put("startsAt", s.getStartsAt().toString()); body.put("repeatFrequency", s.getRepeatFrequency());
+        body.put("repeatInterval", s.getRepeatInterval()); body.put("repeatUntil", s.getRepeatUntil());
+        body.put("status", "SCHEDULED"); body.put("version", s.getVersion());
+        if (enabled != null) body.put("notificationEnabled", enabled);
+        return body;
+    }
+
+    private void updatePreference(Schedule s, Boolean enabled) throws Exception {
+        mvc.perform(put("/api/schedules/" + s.getId()).header("Authorization", token(person))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(preferenceBody(s, enabled))))
+                .andExpect(status().isOk());
+    }
+
     User user(UserRole role) {
         String id = "med-test-" + UUID.randomUUID();
         accounts.loginOrRegister(id, "가상 이용자");

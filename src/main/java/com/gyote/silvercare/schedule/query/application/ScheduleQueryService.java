@@ -72,7 +72,8 @@ public class ScheduleQueryService {
                 s.getRepeatInterval(),
                 s.getRepeatUntil(),
                 nextOccurrence(s, Instant.now()),
-                s.getVersion());
+                s.getVersion(),
+                s.isNotificationEnabled());
     }
 
     /** 한국 시간의 같은 시각을 유지하고, 종료일이 있으면 그 날짜 이내의 다음 복약 일시를 계산한다. */

@@ -20,10 +20,13 @@ import java.util.UUID;
 public class ScheduleCommandService {
     private final ScheduleRepository schedules;
     private final ScheduleAccessPolicy access;
+    private final com.gyote.silvercare.notification.domain.repository.MedicationNotificationRepository reminders;
 
-    public ScheduleCommandService(ScheduleRepository schedules, ScheduleAccessPolicy access) {
+    public ScheduleCommandService(ScheduleRepository schedules, ScheduleAccessPolicy access,
+            com.gyote.silvercare.notification.domain.repository.MedicationNotificationRepository reminders) {
         this.schedules = schedules;
         this.access = access;
+        this.reminders = reminders;
     }
 
     /** 후보 없이도 본인 또는 ACTIVE 보호자가 수동 일정을 생성한다. */
@@ -46,8 +49,16 @@ public class ScheduleCommandService {
         if (patientId != null && !patientId.equals(row.getPatientId()))
             throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
         requireVersion(row, version);
+        Schedule.validate(input);
+        boolean invalidate = Boolean.FALSE.equals(input.notificationEnabled())
+                || !java.util.Objects.equals(row.getStartsAt(), input.startsAt())
+                || row.getRepeatFrequency() != input.repeatFrequency()
+                || row.getRepeatInterval() != input.repeatInterval()
+                || !java.util.Objects.equals(row.getRepeatUntil(), input.repeatUntil())
+                || row.getStatus() != status;
         row.update(input, status, actor.getId());
         schedules.flush();
+        if (invalidate) reminders.cancelPendingForSchedule(id);
         return row.getId();
     }
 
@@ -57,12 +68,14 @@ public class ScheduleCommandService {
         requireVersion(row, version);
         row.delete(actor.getId());
         schedules.flush();
+        reminders.cancelPendingForSchedule(id);
     }
 
     private Schedule require(User actor, UUID id) {
         Schedule row =
                 schedules
-                        .findByIdAndDeletedAtIsNull(id)
+                        .findForNotificationUpdate(id)
+                        .filter(value -> value.getDeletedAt() == null)
                         .orElseThrow(() -> new BusinessException(ScheduleErrorCode.NOT_FOUND));
         access.requireWritablePatient(actor, row.getPatientId());
         return row;

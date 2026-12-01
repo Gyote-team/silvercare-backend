@@ -21,4 +21,5 @@ public record ScheduleRow(
         int repeatInterval,
         LocalDate repeatUntil,
         Instant nextOccurrenceAt,
-        long version) {}
+        long version,
+        boolean notificationEnabled) {}
