@@ -582,6 +582,71 @@ class ActionItemScheduleApiTest {
         assertThat(deleted.getDeletedByUserId()).isEqualTo(personal.getId());
     }
 
+    @Test
+    void periodIncludesKoreanDateBoundariesAndOnlyActualWeeklyOccurrences() throws Exception {
+        var weekly = schedules.saveAndFlush(Schedule.create(patient, null, 0,
+                new ScheduleInput("매주 복약", ScheduleType.MEDICATION,
+                        Instant.parse("2026-12-01T00:00:00Z"), null, RepeatFrequency.WEEKLY, 1,
+                        LocalDate.of(2026, 12, 31)), personal.getId()));
+        var midnight = schedules.saveAndFlush(Schedule.create(patient, null, 0,
+                new ScheduleInput("자정 일정", ScheduleType.PERSONAL,
+                        Instant.parse("2026-12-07T15:00:00Z"), null, RepeatFrequency.NONE, 1, null), personal.getId()));
+        schedules.saveAndFlush(Schedule.create(patient, null, 0,
+                new ScheduleInput("다음 날", ScheduleType.PERSONAL,
+                        Instant.parse("2026-12-08T15:00:00Z"), null, RepeatFrequency.NONE, 1, null), personal.getId()));
+        var result = json.readTree(mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-08").param("to", "2026-12-08"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(result.path("totalCount").asInt()).isEqualTo(2);
+        assertThat(result.path("items").findValuesAsText("scheduleId"))
+                .containsExactly(weekly.getId().toString(), midnight.getId().toString());
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-10").param("to", "2026-12-10"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(0));
+    }
+
+    @Test
+    void cursorIsStableForEqualTimesAndCannotBeReusedForAnotherRangeOrPatient() throws Exception {
+        for (int i = 0; i < 3; i++) schedules.saveAndFlush(Schedule.create(patient, null, 0, domainInput(), personal.getId()));
+        var first = json.readTree(mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-01").param("to", "2026-12-01").param("size", "1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String cursor = first.path("nextCursor").asText();
+        var second = json.readTree(mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-01").param("to", "2026-12-01").param("size", "1").param("cursor", cursor))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(second.path("items").get(0).path("scheduleId").asText())
+                .isNotEqualTo(first.path("items").get(0).path("scheduleId").asText());
+        assertThat(second.path("totalCount").asInt()).isEqualTo(3);
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-02").param("cursor", cursor)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(other))
+                .param("from", "2026-12-01").param("to", "2026-12-01").param("cursor", cursor))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-02").param("to", "2026-12-01")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "invalid")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void periodScanContinuesPastAnEntireBatchWithoutMatchingWeeklyOccurrences() throws Exception {
+        var rows = new java.util.ArrayList<Schedule>();
+        for (int i = 0; i < 201; i++) rows.add(Schedule.create(patient, null, 0,
+                new ScheduleInput("주간 복약", ScheduleType.MEDICATION, Instant.parse("2026-12-01T00:00:00Z"),
+                        null, RepeatFrequency.WEEKLY, 1, LocalDate.of(2026, 12, 31)), personal.getId()));
+        rows.add(Schedule.create(patient, null, 0,
+                new ScheduleInput("찾아야 할 일정", ScheduleType.PERSONAL, Instant.parse("2026-12-09T00:00:00Z"),
+                        null, RepeatFrequency.NONE, 1, null), personal.getId()));
+        schedules.saveAllAndFlush(rows);
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-09").param("to", "2026-12-09"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(1))
+                .andExpect(jsonPath("$.items[0].title").value("찾아야 할 일정"));
+    }
+
+    private String bearer(User user) { return "Bearer " + jwt.create(user); }
+
     private User user(UserRole role) {
         var u = accounts.loginOrRegister("schedule-test-" + UUID.randomUUID(), "가상 사용자");
         return accounts.chooseRole(u.getKakaoId(), role);

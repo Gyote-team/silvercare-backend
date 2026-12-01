@@ -50,8 +50,11 @@ public class ScheduleApiController {
             @AuthenticationPrincipal OAuth2User principal,
             @RequestParam(required = false) UUID patientId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return mapper.toResponse(queries.list(actor(principal), patientId, page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(required = false) String cursor) {
+        return mapper.toResponse(queries.list(actor(principal), patientId, page, size, from, to, cursor));
     }
 
     /** 현재 일정과 반복 규칙·수정 버전을 조회한다. */

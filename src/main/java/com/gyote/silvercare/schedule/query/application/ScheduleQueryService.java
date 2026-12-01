@@ -18,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import com.gyote.silvercare.schedule.query.model.ScheduleCursor;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -35,9 +37,25 @@ public class ScheduleQueryService {
 
     /** 일정 시간대·반복 규칙을 생성 시각과 무관하게 시작일 순서로 조회한다. */
     public SchedulePageView list(User actor, UUID patientId, int page, int size) {
+        return list(actor, patientId, page, size, null, null, null);
+    }
+
+    /** 한국 날짜의 양 끝을 포함해 반복 회차를 찾고 기존 페이지와 커서를 함께 지원한다. */
+    public SchedulePageView list(User actor, UUID patientId, int page, int size, LocalDate from, LocalDate to, String cursor) {
         UUID patient = access.requirePatient(actor, patientId);
         if (page < 0 || page > 100000 || size < 1 || size > 100)
             throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
+        if ((from != null && (from.getYear() < 2000 || from.getYear() > 2100))
+                || (to != null && (to.getYear() < 2000 || to.getYear() > 2100))
+                || (from != null && to != null && from.isAfter(to)) || (cursor != null && page != 0))
+            throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
+        if (from != null || to != null || cursor != null) {
+            var position = cursor == null ? null : ScheduleCursor.decode(cursor, patient, from, to);
+            var result = SchedulePeriodQuery.find(schedules, patient, from, to, page, size, position);
+            var rows = result.items().stream().map(this::row).toList();
+            return new SchedulePageView(rows, page, size, result.totalCount(),
+                    nextCursor(result.items(), result.hasNext(), patient, from, to));
+        }
         var result =
                 schedules.findByPatientIdAndDeletedAtIsNull(
                         patient, PageRequest.of(page, size, Sort.by("startsAt", "id")));
@@ -45,7 +63,14 @@ public class ScheduleQueryService {
                 result.getContent().stream().map(this::row).toList(),
                 page,
                 size,
-                result.getTotalElements());
+                result.getTotalElements(),
+                nextCursor(result.getContent(), result.hasNext(), patient, from, to));
+    }
+
+    private String nextCursor(java.util.List<Schedule> rows, boolean hasNext, UUID patient, LocalDate from, LocalDate to) {
+        if (!hasNext || rows.isEmpty()) return null;
+        var last = rows.get(rows.size() - 1);
+        return new ScheduleCursor(last.getStartsAt(), last.getId()).encode(patient, from, to);
     }
 
     /** 문서 삭제와 관계없이 확정 일정의 현재 규칙과 버전을 반환한다. */
