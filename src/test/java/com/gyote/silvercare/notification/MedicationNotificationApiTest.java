@@ -126,7 +126,7 @@ class MedicationNotificationApiTest {
                 .stream().map(deliveries::findById).map(Optional::orElseThrow)
                 .filter(d -> d.getScheduleId().equals(s.getId())).findFirst().orElseThrow();
         updatePreference(s, false);
-        assertThat(deliveries.findById(pending.getId()).orElseThrow().getStatus()).isEqualTo("CANCELED");
+        assertThat(deliveries.findById(pending.getId()).orElseThrow().getStatus()).isEqualTo("CANCELLED");
         updatePreference(schedules.findById(s.getId()).orElseThrow(), true);
         commands.send(pending.getId());
         verify(push, never()).send(any(), any(), any());
