@@ -30,7 +30,7 @@ class ResultDocumentEvidenceRepositoryTest {
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS extracted_items (
                     id UUID PRIMARY KEY, analysis_id UUID NOT NULL, page_id UUID,
-                    normalized_name VARCHAR(200), raw_value VARCHAR(500), unit VARCHAR(50),
+                    item_type VARCHAR(50), normalized_name VARCHAR(200), raw_value VARCHAR(500), unit VARCHAR(50),
                     reference_range VARCHAR(100), source_text VARCHAR(1000) NOT NULL,
                     created_at TIMESTAMP WITH TIME ZONE NOT NULL
                 )
@@ -63,6 +63,19 @@ class ResultDocumentEvidenceRepositoryTest {
         assertThat(rows).hasSize(24);
         assertThat(count(rows, smaller)).isEqualTo(5);
         assertThat(count(rows, larger)).isEqualTo(19);
+    }
+
+    @Test
+    void includesMedicationEvidenceBeforeApplyingTheLimit() {
+        UUID document = document(Instant.parse("2026-10-01T00:00:00Z"));
+        UUID analysisId = analysis(document, "SUCCEEDED", Instant.parse("2026-10-01T01:00:00Z"));
+        items(analysisId, 24);
+        medication(analysisId, "아침 식후 1정 복용");
+
+        var rows = evidence.findEvidence(patientId, List.of(document));
+
+        assertThat(rows).hasSize(24);
+        assertThat(rows).anyMatch(row -> "MEDICATION".equals(row.getItemType()));
     }
 
     @Test
@@ -124,5 +137,13 @@ class ResultDocumentEvidenceRepositoryTest {
                     """, UUID.randomUUID(), analysisId, "검사 항목 " + index,
                     Timestamp.from(Instant.parse("2026-10-03T00:00:00Z").plusSeconds(index)));
         }
+    }
+
+    private void medication(UUID analysisId, String sourceText) {
+        jdbc.update("""
+                INSERT INTO extracted_items (id, analysis_id, item_type, source_text, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), analysisId, "MEDICATION", sourceText,
+                Timestamp.from(Instant.parse("2026-10-04T00:00:00Z")));
     }
 }
