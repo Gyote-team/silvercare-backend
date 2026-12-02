@@ -10,6 +10,7 @@ import com.gyote.silvercare.schedule.domain.repository.ScheduleRepository;
 import com.gyote.silvercare.schedule.error.ScheduleErrorCode;
 import com.gyote.silvercare.schedule.query.model.SchedulePageView;
 import com.gyote.silvercare.schedule.query.model.ScheduleRow;
+import com.gyote.silvercare.schedule.query.model.ScheduleCursor;
 import com.gyote.silvercare.user.domain.User;
 
 import org.springframework.data.domain.PageRequest;
@@ -19,10 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import com.gyote.silvercare.schedule.query.model.ScheduleCursor;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -47,7 +48,8 @@ public class ScheduleQueryService {
             throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
         if ((from != null && (from.getYear() < 2000 || from.getYear() > 2100))
                 || (to != null && (to.getYear() < 2000 || to.getYear() > 2100))
-                || (from != null && to != null && from.isAfter(to)) || (cursor != null && page != 0))
+                || (from != null && to != null && from.isAfter(to))
+                || (cursor != null && (page != 0 || (from == null && to == null))))
             throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
         if (from != null || to != null || cursor != null) {
             var position = cursor == null ? null : ScheduleCursor.decode(cursor, patient, from, to);
@@ -64,10 +66,10 @@ public class ScheduleQueryService {
                 page,
                 size,
                 result.getTotalElements(),
-                nextCursor(result.getContent(), result.hasNext(), patient, from, to));
+                null);
     }
 
-    private String nextCursor(java.util.List<Schedule> rows, boolean hasNext, UUID patient, LocalDate from, LocalDate to) {
+    private String nextCursor(List<Schedule> rows, boolean hasNext, UUID patient, LocalDate from, LocalDate to) {
         if (!hasNext || rows.isEmpty()) return null;
         var last = rows.get(rows.size() - 1);
         return new ScheduleCursor(last.getStartsAt(), last.getId()).encode(patient, from, to);

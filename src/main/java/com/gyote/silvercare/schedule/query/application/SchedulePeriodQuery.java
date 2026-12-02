@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** 반복 회차의 한국 날짜까지 검사하며 한 번에 최대 200행만 읽는다. */
+/** 반복 회차의 한국 날짜를 검사한다. 정확한 전체 건수를 위해 후보를 끝까지 읽되 한 배치는 200행으로 제한한다. */
 final class SchedulePeriodQuery {
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     record Result(List<Schedule> items, long totalCount, boolean hasNext) {}

@@ -583,6 +583,36 @@ class ActionItemScheduleApiTest {
     }
 
     @Test
+    void legacyPagingDoesNotExposePeriodCursorAndCursorRequiresDateFilter() throws Exception {
+        for (int i = 0; i < 2; i++) schedules.saveAndFlush(Schedule.create(patient, null, 0,
+                new ScheduleInput("일반 페이지 일정", ScheduleType.PERSONAL,
+                        Instant.parse("2026-12-01T00:00:00Z").plusSeconds(i), null,
+                        RepeatFrequency.NONE, 1, null), personal.getId()));
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal)).param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(2))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.nextCursor").isEmpty());
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("size", "1").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.nextCursor").isEmpty());
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("cursor", "any-cursor-without-a-period"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void oneOffPeriodUsesStartDateRatherThanEndDateOverlap() throws Exception {
+        schedules.saveAndFlush(Schedule.create(patient, null, 0,
+                new ScheduleInput("기간에 끝만 겹치는 일정", ScheduleType.PERSONAL,
+                        Instant.parse("2026-11-30T14:00:00Z"), Instant.parse("2026-12-01T01:00:00Z"),
+                        RepeatFrequency.NONE, 1, null), personal.getId()));
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-01").param("to", "2026-12-01"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(0));
+    }
+
+    @Test
     void periodIncludesKoreanDateBoundariesAndOnlyActualWeeklyOccurrences() throws Exception {
         var weekly = schedules.saveAndFlush(Schedule.create(patient, null, 0,
                 new ScheduleInput("매주 복약", ScheduleType.MEDICATION,
