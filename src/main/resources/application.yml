@@ -83,7 +83,14 @@ silvercare:
       max-image-pixels: 40000000
       max-concurrent: 4
   storage:
+    # local(기본) 또는 s3. 비우면 local입니다. 앞뒤 공백·대소문자는 무시하며, 그 밖의 값이면 기동이 실패합니다.
+    type: ${STORAGE_TYPE:local}
     local-root: ${STORAGE_LOCAL_ROOT:./data/object-storage}
+    s3:
+      bucket: ${S3_BUCKET:}
+      region: ${AWS_REGION:ap-northeast-2}
+      # S3 호환 저장소(R2, MinIO 등)의 주소. 비우면 AWS 기본 주소를 씁니다.
+      endpoint: ${S3_ENDPOINT:}
   ai:
     base-url: ${AI_BASE_URL:}
     internal-token: ${AI_INTERNAL_TOKEN:}
