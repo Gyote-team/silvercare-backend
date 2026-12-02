@@ -31,9 +31,9 @@ public interface ScheduleRepository extends JpaRepository<Schedule, UUID> {
 
     /** 기간과 겹칠 수 있는 규칙을 시작일·ID 키셋으로 나누어 읽는다. */
     @Query("select s from Schedule s where s.patientId=:patient and s.deletedAt is null"
-            + " and s.startsAt<:end and (s.startsAt>=:start or (s.repeatFrequency<>com.gyote.silvercare.schedule.domain.RepeatFrequency.NONE"
-            + " and (s.repeatUntil is null or s.repeatUntil>=:fromDay)))"
-            + " and (s.startsAt>:afterTime or (s.startsAt=:afterTime and s.id>:afterId)) order by s.startsAt,s.id")
+            + " and (:period=false or (s.startsAt<:end and (s.startsAt>=:start or (s.repeatFrequency<>com.gyote.silvercare.schedule.domain.RepeatFrequency.NONE"
+            + " and (s.repeatUntil is null or s.repeatUntil>=:fromDay)))))"
+            + " and (:hasCursor=false or s.startsAt>:afterTime or (s.startsAt=:afterTime and s.id>:afterId)) order by s.startsAt,s.id")
     List<Schedule> findPeriodCandidates(
             @Param("patient") UUID patient,
             @Param("start") Instant start,
@@ -41,6 +41,8 @@ public interface ScheduleRepository extends JpaRepository<Schedule, UUID> {
             @Param("fromDay") LocalDate fromDay,
             @Param("afterTime") Instant afterTime,
             @Param("afterId") UUID afterId,
+            @Param("period") boolean period,
+            @Param("hasCursor") boolean hasCursor,
             Pageable pageable);
 
     /** 같은 일정의 중복 알림 생성과 일정 변경을 직렬화한다. */

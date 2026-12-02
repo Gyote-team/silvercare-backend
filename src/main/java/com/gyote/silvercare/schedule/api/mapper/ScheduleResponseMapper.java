@@ -34,6 +34,7 @@ public class ScheduleResponseMapper {
                 r.page(),
                 r.size(),
                 r.totalCount(),
-                r.nextCursor());
+                r.nextCursor(),
+                r.hasMore());
     }
 }

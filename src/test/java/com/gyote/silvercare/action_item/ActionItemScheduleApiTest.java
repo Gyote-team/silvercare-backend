@@ -609,7 +609,8 @@ class ActionItemScheduleApiTest {
                         RepeatFrequency.NONE, 1, null), personal.getId()));
         mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
                 .param("from", "2026-12-01").param("to", "2026-12-01"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.totalCount").isEmpty()).andExpect(jsonPath("$.hasMore").value(false));
     }
 
     @Test
@@ -627,12 +628,13 @@ class ActionItemScheduleApiTest {
         var result = json.readTree(mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
                 .param("from", "2026-12-08").param("to", "2026-12-08"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(result.path("totalCount").asInt()).isEqualTo(2);
+        assertThat(result.path("totalCount").isNull()).isTrue();
+        assertThat(result.path("items").size()).isEqualTo(2);
         assertThat(result.path("items").findValuesAsText("scheduleId"))
                 .containsExactly(weekly.getId().toString(), midnight.getId().toString());
         mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
                 .param("from", "2026-12-10").param("to", "2026-12-10"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
     }
 
     @Test
@@ -647,7 +649,16 @@ class ActionItemScheduleApiTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(second.path("items").get(0).path("scheduleId").asText())
                 .isNotEqualTo(first.path("items").get(0).path("scheduleId").asText());
-        assertThat(second.path("totalCount").asInt()).isEqualTo(3);
+        assertThat(second.path("totalCount").isNull()).isTrue();
+        assertThat(second.path("hasMore").asBoolean()).isTrue();
+        var third = json.readTree(mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-01").param("to", "2026-12-01").param("size", "1")
+                .param("cursor", second.path("nextCursor").asText()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.nextCursor").isEmpty()).andReturn().getResponse().getContentAsString());
+        assertThat(java.util.Set.of(first.path("items").get(0).path("scheduleId").asText(),
+                second.path("items").get(0).path("scheduleId").asText(),
+                third.path("items").get(0).path("scheduleId").asText())).hasSize(3);
         mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
                 .param("from", "2026-12-02").param("cursor", cursor)).andExpect(status().isBadRequest());
         mvc.perform(get("/api/schedules").header("Authorization", bearer(other))
@@ -671,8 +682,51 @@ class ActionItemScheduleApiTest {
         schedules.saveAllAndFlush(rows);
         mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
                 .param("from", "2026-12-09").param("to", "2026-12-09"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").value(1))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].title").value("찾아야 할 일정"));
+    }
+
+    @Test
+    void explicitCursorModeWithoutDatesIncludesAllYearsAndRejectsOffsetPages() throws Exception {
+        for (String date : java.util.List.of("2000-01-01T00:00:00Z", "2100-12-31T00:00:00Z")) {
+            schedules.saveAndFlush(Schedule.create(patient, null, 0,
+                    new ScheduleInput("기간 없는 일정", ScheduleType.PERSONAL, Instant.parse(date),
+                            null, RepeatFrequency.NONE, 1, null), personal.getId()));
+        }
+        var first = json.readTree(mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("cursorMode", "true").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalCount").isEmpty())
+                .andExpect(jsonPath("$.hasMore").value(true)).andReturn().getResponse().getContentAsString());
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("cursorMode", "true").param("size", "1").param("cursor", first.path("nextCursor").asText()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].startsAt").value("2100-12-31T00:00:00Z"))
+                .andExpect(jsonPath("$.hasMore").value(false));
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("cursorMode", "true").param("page", "1")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-01").param("page", "1")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void scanLimitReturnsAnEmptyContinuationWithoutLosingLaterMatches() throws Exception {
+        var rows = new java.util.ArrayList<Schedule>();
+        for (int i = 0; i < 1001; i++) rows.add(Schedule.create(patient, null, 0,
+                new ScheduleInput("조건과 다른 요일", ScheduleType.MEDICATION, Instant.parse("2026-12-01T00:00:00Z"),
+                        null, RepeatFrequency.WEEKLY, 1, LocalDate.of(2026, 12, 31)), personal.getId()));
+        rows.add(Schedule.create(patient, null, 0,
+                new ScheduleInput("검사 상한 뒤의 일정", ScheduleType.PERSONAL, Instant.parse("2026-12-09T00:00:00Z"),
+                        null, RepeatFrequency.NONE, 1, null), personal.getId()));
+        schedules.saveAllAndFlush(rows);
+        var first = json.readTree(mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-09").param("to", "2026-12-09"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.totalCount").isEmpty()).andExpect(jsonPath("$.hasMore").value(true))
+                .andReturn().getResponse().getContentAsString());
+        mvc.perform(get("/api/schedules").header("Authorization", bearer(personal))
+                .param("from", "2026-12-09").param("to", "2026-12-09").param("cursor", first.path("nextCursor").asText()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].title").value("검사 상한 뒤의 일정"))
+                .andExpect(jsonPath("$.hasMore").value(false));
     }
 
     private String bearer(User user) { return "Bearer " + jwt.create(user); }

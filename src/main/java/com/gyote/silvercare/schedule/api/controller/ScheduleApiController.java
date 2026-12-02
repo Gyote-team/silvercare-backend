@@ -55,8 +55,9 @@ public class ScheduleApiController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) String cursor) {
-        return mapper.toResponse(queries.list(actor(principal), patientId, page, size, from, to, cursor));
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "false") boolean cursorMode) {
+        return mapper.toResponse(queries.list(actor(principal), patientId, page, size, from, to, cursor, cursorMode));
     }
 
     /** 현재 일정과 반복 규칙·수정 버전을 조회한다. */

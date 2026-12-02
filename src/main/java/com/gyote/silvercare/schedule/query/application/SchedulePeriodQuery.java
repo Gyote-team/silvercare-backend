@@ -13,34 +13,36 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** 반복 회차의 한국 날짜를 검사한다. 정확한 전체 건수를 위해 후보를 끝까지 읽되 한 배치는 200행으로 제한한다. */
+/** 반복 회차를 판정하되 요청당 최대 1,000개 후보만 검사하고 마지막 검사 위치에서 이어간다. */
 final class SchedulePeriodQuery {
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
-    record Result(List<Schedule> items, long totalCount, boolean hasNext) {}
+    private static final int BATCH_SIZE = 200;
+    private static final int MAX_BATCHES = 5;
+    record Result(List<Schedule> items, boolean hasMore, ScheduleCursor nextPosition) {}
 
     static Result find(ScheduleRepository repository, UUID patient, LocalDate from, LocalDate to,
-            int page, int size, ScheduleCursor cursor) {
+            int size, ScheduleCursor cursor) {
+        boolean period = from != null || to != null;
         LocalDate firstDay = from == null ? LocalDate.of(2000, 1, 1) : from;
         Instant first = firstDay.atStartOfDay(ZONE).toInstant();
         Instant end = (to == null ? LocalDate.of(2101, 1, 1) : to.plusDays(1)).atStartOfDay(ZONE).toInstant();
-        Instant scanTime = Instant.parse("1900-01-01T00:00:00Z");
-        UUID scanId = new UUID(0, 0);
+        ScheduleCursor scanned = cursor;
         var items = new ArrayList<Schedule>();
-        long total = 0, eligible = 0, offset = (long) page * size;
-        while (true) {
-            var batch = repository.findPeriodCandidates(patient, first, end, firstDay, scanTime, scanId, PageRequest.of(0, 200));
+        for (int batchNumber = 0; batchNumber < MAX_BATCHES; batchNumber++) {
+            var batch = repository.findPeriodCandidates(patient, first, end, firstDay,
+                    scanned == null ? Instant.EPOCH : scanned.startsAt(),
+                    scanned == null ? new UUID(0, 0) : scanned.id(), period, scanned != null,
+                    PageRequest.of(0, BATCH_SIZE));
             for (Schedule row : batch) {
-                if (!occursIn(row, first, end)) continue;
-                total++;
-                boolean after = cursor == null || row.getStartsAt().isAfter(cursor.startsAt())
-                        || (row.getStartsAt().equals(cursor.startsAt()) && row.getId().toString().compareTo(cursor.id().toString()) > 0);
-                if (after && eligible++ >= offset && items.size() < size) items.add(row);
+                boolean matches = !period || occursIn(row, first, end);
+                // 다음 일치 행은 다음 응답에 남기고, 그 직전까지 검사한 위치를 반환한다.
+                if (matches && items.size() == size) return new Result(items, true, scanned);
+                scanned = new ScheduleCursor(row.getStartsAt(), row.getId());
+                if (matches) items.add(row);
             }
-            if (batch.size() < 200) break;
-            Schedule last = batch.get(batch.size() - 1);
-            scanTime = last.getStartsAt(); scanId = last.getId();
+            if (batch.size() < BATCH_SIZE) return new Result(items, false, null);
         }
-        return new Result(items, total, eligible > offset + size);
+        return new Result(items, true, scanned);
     }
 
     private static boolean occursIn(Schedule row, Instant first, Instant end) {

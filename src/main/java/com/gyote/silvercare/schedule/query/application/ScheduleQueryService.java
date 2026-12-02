@@ -23,7 +23,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
-import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -43,20 +42,26 @@ public class ScheduleQueryService {
 
     /** 한국 날짜의 양 끝을 포함해 반복 회차를 찾고 기존 페이지와 커서를 함께 지원한다. */
     public SchedulePageView list(User actor, UUID patientId, int page, int size, LocalDate from, LocalDate to, String cursor) {
+        return list(actor, patientId, page, size, from, to, cursor, false);
+    }
+
+    /** 커서 조회는 전체 건수를 세지 않고 검사 상한 내 결과와 이어보기 위치만 반환한다. */
+    public SchedulePageView list(User actor, UUID patientId, int page, int size, LocalDate from, LocalDate to, String cursor, boolean cursorMode) {
         UUID patient = access.requirePatient(actor, patientId);
+        boolean useCursor = cursorMode || from != null || to != null;
         if (page < 0 || page > 100000 || size < 1 || size > 100)
             throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
         if ((from != null && (from.getYear() < 2000 || from.getYear() > 2100))
                 || (to != null && (to.getYear() < 2000 || to.getYear() > 2100))
                 || (from != null && to != null && from.isAfter(to))
-                || (cursor != null && (page != 0 || (from == null && to == null))))
+                || (useCursor && page != 0) || (cursor != null && !useCursor))
             throw new BusinessException(GlobalErrorCode.INVALID_REQUEST);
-        if (from != null || to != null || cursor != null) {
+        if (useCursor) {
             var position = cursor == null ? null : ScheduleCursor.decode(cursor, patient, from, to);
-            var result = SchedulePeriodQuery.find(schedules, patient, from, to, page, size, position);
+            var result = SchedulePeriodQuery.find(schedules, patient, from, to, size, position);
             var rows = result.items().stream().map(this::row).toList();
-            return new SchedulePageView(rows, page, size, result.totalCount(),
-                    nextCursor(result.items(), result.hasNext(), patient, from, to));
+            return new SchedulePageView(rows, 0, size, null,
+                    result.hasMore() ? result.nextPosition().encode(patient, from, to) : null, result.hasMore());
         }
         var result =
                 schedules.findByPatientIdAndDeletedAtIsNull(
@@ -66,13 +71,7 @@ public class ScheduleQueryService {
                 page,
                 size,
                 result.getTotalElements(),
-                null);
-    }
-
-    private String nextCursor(List<Schedule> rows, boolean hasNext, UUID patient, LocalDate from, LocalDate to) {
-        if (!hasNext || rows.isEmpty()) return null;
-        var last = rows.get(rows.size() - 1);
-        return new ScheduleCursor(last.getStartsAt(), last.getId()).encode(patient, from, to);
+                null, result.hasNext());
     }
 
     /** 문서 삭제와 관계없이 확정 일정의 현재 규칙과 버전을 반환한다. */
