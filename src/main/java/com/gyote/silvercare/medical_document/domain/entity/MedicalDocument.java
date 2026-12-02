@@ -78,8 +78,9 @@ public class MedicalDocument {
     @Column(name = "declared_doc_type", length = 30)
     private DocumentType declaredDocType;
 
+    // 업로드할 때 UNKNOWN으로 INSERT한 뒤에는 AI 서버가 기록합니다. AI가 쓴 값을 덮어쓰지 않도록 UPDATE에서 뺍니다.
     @Enumerated(EnumType.STRING)
-    @Column(name = "document_type", nullable = false, length = 30)
+    @Column(name = "document_type", nullable = false, length = 30, updatable = false)
     private DocumentType documentType;
 
     @Enumerated(EnumType.STRING)
