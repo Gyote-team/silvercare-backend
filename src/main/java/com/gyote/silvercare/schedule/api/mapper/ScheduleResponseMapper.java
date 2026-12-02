@@ -24,7 +24,8 @@ public class ScheduleResponseMapper {
                 r.repeatInterval(),
                 r.repeatUntil(),
                 r.nextOccurrenceAt(),
-                r.version());
+                r.version(),
+                r.notificationEnabled());
     }
 
     /** 페이지 조회 모델을 공개 목록 응답으로 변환한다. */

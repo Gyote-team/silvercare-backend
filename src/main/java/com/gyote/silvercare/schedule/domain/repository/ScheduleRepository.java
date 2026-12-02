@@ -56,7 +56,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, UUID> {
             "select s.id from Schedule s where s.deletedAt is null and"
                 + " s.status=com.gyote.silvercare.schedule.domain.ScheduleStatus.SCHEDULED and"
                 + " s.scheduleType=com.gyote.silvercare.schedule.domain.ScheduleType.MEDICATION and"
-                + " s.startsAt<=:now and"
+                + " s.notificationEnabled=true and s.startsAt<=:now and"
                 + " ((s.repeatFrequency=com.gyote.silvercare.schedule.domain.RepeatFrequency.NONE"
                 + " and s.startsAt>=:start) or"
                 + " (s.repeatFrequency<>com.gyote.silvercare.schedule.domain.RepeatFrequency.NONE"

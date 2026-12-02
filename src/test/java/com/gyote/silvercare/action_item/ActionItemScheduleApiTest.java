@@ -145,6 +145,33 @@ class ActionItemScheduleApiTest {
                 .andExpect(jsonPath("$.repeatFrequency").value("DAILY"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"false", "true", "omitted"})
+    void approvalPreservesNotificationPreference(String preference) throws Exception {
+        JsonNode request = json.readTree(approval());
+        for (JsonNode slot : request.path("schedules")) {
+            if (!preference.equals("omitted")) {
+                ((com.fasterxml.jackson.databind.node.ObjectNode) slot)
+                        .put("notificationEnabled", Boolean.parseBoolean(preference));
+            }
+        }
+        JsonNode response = body(call(personal,
+                post("/api/action-items/" + candidate + "/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(request)))
+                .andExpect(status().isOk()));
+        boolean expected = !preference.equals("false");
+        assertThat(response.path("scheduleIds").size()).isEqualTo(2);
+        for (JsonNode id : response.path("scheduleIds")) {
+            assertThat(db.queryForObject(
+                    "select notification_enabled from schedules where id=?",
+                    Boolean.class, UUID.fromString(id.asText()))).isEqualTo(expected);
+            call(personal, get("/api/schedules/" + id.asText()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.notificationEnabled").value(expected));
+        }
+    }
+
     @Test
     void rejectionIsTerminalAndCreatesNoSchedule() throws Exception {
         call(personal, post("/api/action-items/" + candidate + "/reject"))
