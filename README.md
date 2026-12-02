@@ -39,9 +39,21 @@ docker compose up -d
 ## 원본 저장소 설정
 
 - `STORAGE_TYPE`을 비우거나 `local`로 두면 `STORAGE_LOCAL_ROOT` 폴더에 저장합니다. `s3`이면 `S3_BUCKET`에 저장하며, 버킷이 비어 있으면 앱이 시작되지 않습니다.
+- `STORAGE_TYPE`은 앞뒤 공백과 대소문자를 무시합니다. `local`·`s3`가 아닌 값이면 앱이 시작되지 않고 "STORAGE_TYPE은 local 또는 s3만 쓸 수 있습니다." 오류를 냅니다.
 - `AWS_REGION`을 비우면 `ap-northeast-2`를 사용합니다.
 - 인증은 AWS SDK 기본 자격 증명 체인을 사용합니다. 로컬은 `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY` 환경변수, 배포 서버는 IAM 역할을 씁니다. 액세스 키를 설정 파일이나 코드에 두지 않습니다.
 - Cloudflare R2, MinIO 같은 S3 호환 저장소는 `S3_ENDPOINT`에 `https://` 같은 스킴을 포함한 주소를 넣습니다(R2는 `AWS_REGION=auto`). 비우면 AWS 기본 주소를 사용합니다.
+
+### 전환 절차 (local → s3)
+
+로컬 원본의 `STORAGE_LOCAL_ROOT` 기준 상대 경로(`documents/...`, `voice/...`)가 그대로 S3 키가 됩니다.
+
+1. 앱을 멈춥니다.
+2. `aws s3 sync <STORAGE_LOCAL_ROOT> s3://<S3_BUCKET>/`로 기존 원본을 올립니다. 자격 증명은 `aws configure` 또는 서버 IAM 역할을 씁니다.
+3. Spring과 AI 서버 모두 `STORAGE_TYPE=s3`로 바꿉니다.
+4. 다시 띄우고 예전 문서 하나를 열어 봅니다.
+
+> ⚠️ 원본을 옮기지 않고 s3로 켜면 예전 문서·음성이 "원본 없음"으로 보입니다.
 
 ## 테스트
 
