@@ -1,5 +1,7 @@
 package com.gyote.silvercare.voice_recording.infrastructure;
 
+import com.gyote.silvercare.global.config.ConditionalOnStorageType;
+import com.gyote.silvercare.global.config.StorageType;
 import com.gyote.silvercare.global.exception.BusinessException;
 import com.gyote.silvercare.voice_recording.domain.VoiceStoragePort;
 import com.gyote.silvercare.voice_recording.error.VoiceRecordingErrorCode;
@@ -7,7 +9,6 @@ import com.gyote.silvercare.voice_recording.error.VoiceRecordingErrorCode;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import software.amazon.awssdk.core.exception.SdkException;
@@ -17,7 +18,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 /** S3의 음성 영역. 오브젝트 키는 서버 생성 키를 그대로 쓴다. */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "silvercare.storage.type", havingValue = "s3")
+@ConditionalOnStorageType(StorageType.S3)
 public class S3VoiceStorage implements VoiceStoragePort {
     private final S3Client s3;
     private final String bucket;

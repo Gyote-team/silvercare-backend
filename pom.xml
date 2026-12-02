@@ -17,9 +17,6 @@
   <properties>
     <java.version>17</java.version>
     <aws-sdk.version>2.59.13</aws-sdk.version>
-    <!-- AWS SDK의 apache5-client가 요구하는 버전. Spring Boot 3.3.4 기본값은 이보다 낮다. -->
-    <httpclient5.version>5.6.4</httpclient5.version>
-    <httpcore5.version>5.4.3</httpcore5.version>
   </properties>
   <dependencyManagement>
     <dependencies>
@@ -42,7 +39,16 @@
           <groupId>software.amazon.awssdk</groupId>
           <artifactId>netty-nio-client</artifactId>
         </exclusion>
+        <!-- Apache HttpClient 5 대신 url-connection-client를 쓴다. Boot의 httpclient5 버전을 바꾸지 않기 위해서다. -->
+        <exclusion>
+          <groupId>software.amazon.awssdk</groupId>
+          <artifactId>apache5-client</artifactId>
+        </exclusion>
       </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>url-connection-client</artifactId>
     </dependency>
     <dependency>
       <groupId>org.bitbucket.b_c</groupId>

@@ -1,6 +1,7 @@
 package com.gyote.silvercare.medical_document.infrastructure;
 
-import com.gyote.silvercare.global.config.ConditionalOnLocalStorage;
+import com.gyote.silvercare.global.config.ConditionalOnStorageType;
+import com.gyote.silvercare.global.config.StorageType;
 import com.gyote.silvercare.medical_document.domain.DocumentStorageException;
 import com.gyote.silvercare.medical_document.domain.DocumentStoragePort;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,7 +19,7 @@ import java.time.Instant;
  * 로컬 파일시스템에 원본을 저장하는 구현입니다. silvercare.storage.type이 s3이면 S3DocumentStorage를 씁니다.
  */
 @Component
-@ConditionalOnLocalStorage
+@ConditionalOnStorageType(StorageType.LOCAL)
 public class LocalDocumentStorage implements DocumentStoragePort {
 
     private static final String BASE_URL = "http://localhost:8080/local-documents/";

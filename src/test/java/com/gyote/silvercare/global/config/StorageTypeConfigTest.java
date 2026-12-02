@@ -13,6 +13,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.io.FileSystemResource;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -21,6 +23,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,9 +54,19 @@ class StorageTypeConfigTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "local", "LOCAL"})
+    @ValueSource(strings = {"", "local", "LOCAL", "Local", " local "})
     void blankOrLocalTypeSelectsLocal(String type) {
-        runner.withPropertyValues("STORAGE_TYPE=" + type, "S3_BUCKET=").run(StorageTypeConfigTest::assertLocal);
+        withRawStorageType(runner, type).withPropertyValues("S3_BUCKET=").run(StorageTypeConfigTest::assertLocal);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" s3 ", "S3"})
+    void s3TypeIgnoresCaseAndSpaces(String type) {
+        withRawStorageType(s3Runner, type).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(DocumentStoragePort.class)).isInstanceOf(S3DocumentStorage.class);
+            assertThat(context.getBean(VoiceStoragePort.class)).isInstanceOf(S3VoiceStorage.class);
+        });
     }
 
     @Test
@@ -75,11 +88,12 @@ class StorageTypeConfigTest {
     }
 
     @Test
-    void unknownTypeRegistersNoStorage() {
-        runner.withPropertyValues("STORAGE_TYPE=s33").run(context -> assertThat(context)
-                .doesNotHaveBean(DocumentStoragePort.class)
-                .doesNotHaveBean(VoiceStoragePort.class)
-                .doesNotHaveBean(S3Client.class));
+    void unknownTypeFailsStartup() {
+        // 컴포넌트 스캔에서는 다른 예외로 감싸질 수 있어 가장 안쪽 원인의 메시지를 봅니다.
+        runner.withPropertyValues("STORAGE_TYPE=s33").run(context -> assertThat(
+                NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("STORAGE_TYPE은 local 또는 s3만 쓸 수 있습니다."));
     }
 
     @Test
@@ -118,6 +132,12 @@ class StorageTypeConfigTest {
         assertThat(context.getBean(DocumentStoragePort.class)).isInstanceOf(LocalDocumentStorage.class);
         assertThat(context.getBean(VoiceStoragePort.class)).isInstanceOf(VoiceStorage.class);
         assertThat(context).hasSingleBean(LocalDocumentResourceConfig.class).doesNotHaveBean(S3Client.class);
+    }
+
+    // withPropertyValues는 값의 앞뒤 공백을 지우므로, 공백을 그대로 넘기려고 속성 소스를 직접 맨 앞에 넣습니다.
+    private static ApplicationContextRunner withRawStorageType(ApplicationContextRunner target, String type) {
+        return target.withInitializer(context -> context.getEnvironment().getPropertySources()
+                .addFirst(new MapPropertySource("rawStorageType", Map.of("STORAGE_TYPE", type))));
     }
 
     // 기본 자격 증명 체인이 실제 키를 찾지 않게 합니다. 실행이 끝나면 시스템 속성은 원래 값으로 돌아갑니다.

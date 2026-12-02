@@ -1,9 +1,10 @@
 package com.gyote.silvercare.medical_document.infrastructure;
 
+import com.gyote.silvercare.global.config.ConditionalOnStorageType;
+import com.gyote.silvercare.global.config.StorageType;
 import com.gyote.silvercare.medical_document.domain.DocumentStorageException;
 import com.gyote.silvercare.medical_document.domain.DocumentStoragePort;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -14,7 +15,7 @@ import java.time.Duration;
 
 /** S3에 원본을 저장하는 구현입니다. 오브젝트 키는 storageKey를 그대로 씁니다. */
 @Component
-@ConditionalOnProperty(name = "silvercare.storage.type", havingValue = "s3")
+@ConditionalOnStorageType(StorageType.S3)
 public class S3DocumentStorage implements DocumentStoragePort {
 
     private final S3Client s3;

@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 실제 S3Client를 로컬 HTTP 서버에 연결해 HTTP 라이브러리 버전이 맞는지 확인합니다. AWS를 부르지 않습니다. */
+/** 실제 S3Client를 로컬 HTTP 서버에 연결해 url-connection-client로 요청이 나가는지 확인합니다. AWS를 부르지 않습니다. */
 class S3ClientHttpTest {
 
     private final List<String> requests = new CopyOnWriteArrayList<>();
