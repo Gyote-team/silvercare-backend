@@ -86,9 +86,10 @@ public class SecurityConfig {
                         .authorizationEndpoint(endpoint ->
                                 endpoint.authorizationRequestResolver(kakaoAuthorizationRequestResolver(clients)))
                         .successHandler(kakaoLoginSuccessHandler)
-                        .userInfoEndpoint(user -> user.userService(kakaoOAuth2UserService))
+                        .userInfoEndpoint(user -> user.userService(kakaoOAuth2UserService)
+                                .oidcUserService(kakaoOAuth2UserService::loadOidcUser))
                         .failureHandler((request, response, exception) -> {
-                            log.warn("카카오 로그인 실패: {}", exception.getMessage(), exception);
+                            log.warn("소셜 로그인 실패: {}", exception.getClass().getSimpleName());
                             response.sendRedirect(frontend.path("/login?error=" + loginError(exception)));
                         })
                 )
@@ -104,13 +105,17 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private static OAuth2AuthorizationRequestResolver kakaoAuthorizationRequestResolver(
+    static OAuth2AuthorizationRequestResolver kakaoAuthorizationRequestResolver(
             ClientRegistrationRepository clients
     ) {
         DefaultOAuth2AuthorizationRequestResolver resolver =
                 new DefaultOAuth2AuthorizationRequestResolver(clients, "/oauth2/authorization");
         resolver.setAuthorizationRequestCustomizer(customizer ->
-                customizer.additionalParameters(params -> params.put("prompt", "login")));
+                customizer.attributes(attributes -> {
+                    if ("kakao".equals(attributes.get("registration_id"))) {
+                        customizer.additionalParameters(params -> params.put("prompt", "login"));
+                    }
+                }));
         return resolver;
     }
 
