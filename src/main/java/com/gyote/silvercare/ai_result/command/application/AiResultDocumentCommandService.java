@@ -74,7 +74,7 @@ public class AiResultDocumentCommandService {
         UUID resultId = result.getId();
         List<AiResultGenerationClient.Evidence> evidence;
         try {
-            evidence = evidenceRetriever.retrieve(patientId, documentIds);
+            evidence = evidenceRetriever.retrieve(patientId, documentIds, questionType);
         } catch (Exception exception) {
             return fail(resultId, "문서 근거를 조회하지 못했어요.");
         }

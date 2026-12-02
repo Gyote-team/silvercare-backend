@@ -50,7 +50,7 @@ class AiChatTransactionBoundaryTest {
         ChatSession session = sessions.save(ChatSession.open(patientId, actor.getId(), "새 채팅"));
         QuestionType type = QuestionType.DOCUMENT_EASY_EXPLANATION;
         when(permissions.resolveTargetPatient(actor, patientId)).thenReturn(patientId);
-        when(evidenceRetriever.retrieve(eq(patientId), any())).thenReturn(List.of(evidence()));
+        when(evidenceRetriever.retrieve(eq(patientId), any(), any())).thenReturn(List.of(evidence()));
         UUID documentId = UUID.randomUUID();
         UUID chunkId = UUID.randomUUID();
         UUID citationId = UUID.randomUUID();
@@ -87,7 +87,7 @@ class AiChatTransactionBoundaryTest {
         UUID documentId = UUID.randomUUID();
         ChatSession session = sessions.save(ChatSession.open(patientId, actor.getId(), "새 채팅"));
         when(permissions.resolveTargetPatient(actor, patientId)).thenReturn(patientId);
-        when(evidenceRetriever.retrieve(eq(patientId), any())).thenReturn(List.of());
+        when(evidenceRetriever.retrieve(eq(patientId), any(), any())).thenReturn(List.of());
         when(client.generate(any())).thenAnswer(invocation -> {
             AiResultGenerationClient.GenerationRequest request = invocation.getArgument(0);
             assertThat(request.allowedDocumentIds()).containsExactly(documentId);
@@ -111,7 +111,7 @@ class AiChatTransactionBoundaryTest {
         UUID patientId = UUID.randomUUID();
         ChatSession session = sessions.save(ChatSession.open(patientId, actor.getId(), "새 채팅"));
         when(permissions.resolveTargetPatient(actor, patientId)).thenReturn(patientId);
-        when(evidenceRetriever.retrieve(eq(patientId), any())).thenReturn(List.of(evidence()));
+        when(evidenceRetriever.retrieve(eq(patientId), any(), any())).thenReturn(List.of(evidence()));
         UUID documentId = UUID.randomUUID();
         when(client.generate(any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();

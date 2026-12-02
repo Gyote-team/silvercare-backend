@@ -1,5 +1,6 @@
 package com.gyote.silvercare.ai_result.command.application;
 
+import com.gyote.silvercare.ai_result.domain.QuestionType;
 import com.gyote.silvercare.ai_result.domain.repository.ResultDocumentEvidenceRepository;
 import com.gyote.silvercare.ai_result.infrastructure.AiResultGenerationClient;
 import lombok.RequiredArgsConstructor;
@@ -17,8 +18,11 @@ public class ExtractedItemEvidenceRetriever implements AiEvidenceRetriever {
 
     /** 분석 완료된 추출 항목을 AI Backend 근거 모델로 변환한다. */
     @Override
-    public List<AiResultGenerationClient.Evidence> retrieve(UUID patientId, List<UUID> documentIds) {
-        return evidenceRepository.findEvidence(patientId, documentIds).stream()
+    public List<AiResultGenerationClient.Evidence> retrieve(
+            UUID patientId, List<UUID> documentIds, QuestionType questionType
+    ) {
+        boolean medicationFirst = QuestionType.MEDICATION_SUMMARY.equals(questionType);
+        return evidenceRepository.findEvidence(patientId, documentIds, medicationFirst).stream()
                 .map(this::toEvidence)
                 .toList();
     }

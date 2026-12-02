@@ -36,11 +36,12 @@ public interface ResultDocumentEvidenceRepository extends Repository<AiResultDoc
             SELECT "itemId", "documentId", "pageNo", "itemType", "label", "rawValue", "unit",
                    "referenceRange", "sourceText"
             FROM ranked_evidence
-            ORDER BY CASE WHEN "itemType" = 'MEDICATION' THEN 0 ELSE 1 END,
+            ORDER BY CASE WHEN :medicationFirst AND "itemType" = 'MEDICATION' THEN 0 ELSE 1 END,
                      item_rank, document_created_at DESC, "documentId" DESC
             LIMIT 24
             """, nativeQuery = true)
-    List<EvidenceRow> findEvidence(@Param("patientId") UUID patientId, @Param("documentIds") List<UUID> documentIds);
+    List<EvidenceRow> findEvidence(@Param("patientId") UUID patientId, @Param("documentIds") List<UUID> documentIds,
+                                   @Param("medicationFirst") boolean medicationFirst);
 
     interface EvidenceRow {
         /** 추출 항목 식별자를 반환한다. */
