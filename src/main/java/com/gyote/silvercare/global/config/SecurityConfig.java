@@ -18,6 +18,14 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.endpoint.DefaultAuthorizationCodeTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequestEntityConverter;
 import org.springframework.util.LinkedMultiValueMap;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.client.BufferingClientHttpRequestFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.converter.FormHttpMessageConverter;
+import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
+import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
+import org.springframework.web.client.RestTemplate;
+import java.util.List;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -155,6 +163,25 @@ public class SecurityConfig {
     private static DefaultAuthorizationCodeTokenResponseClient socialTokenResponseClient() {
         var client = new DefaultAuthorizationCodeTokenResponseClient();
         client.setRequestEntityConverter(socialTokenRequestConverter());
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(15000);
+        factory.setReadTimeout(30000);
+        var rest = new RestTemplate(List.of(new FormHttpMessageConverter(), new OAuth2AccessTokenResponseHttpMessageConverter()));
+        rest.setRequestFactory(new BufferingClientHttpRequestFactory(factory));
+        rest.setErrorHandler(new OAuth2ErrorResponseErrorHandler());
+        rest.getInterceptors().add((request, body, execution) -> {
+            var response=execution.execute(request,body);
+            if ("nid.naver.com".equals(request.getURI().getHost()) && response.getStatusCode().is2xxSuccessful()) {
+                try {
+                    NaverTokenResponseGuard.check(new ObjectMapper().readTree(response.getBody()));
+                } catch (org.springframework.security.oauth2.core.OAuth2AuthorizationException error) {
+                    response.close();
+                    throw error;
+                }
+            }
+            return response;
+        });
+        client.setRestOperations(rest);
         return client;
     }
 }
