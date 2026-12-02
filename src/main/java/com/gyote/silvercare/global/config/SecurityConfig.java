@@ -15,6 +15,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.endpoint.DefaultAuthorizationCodeTokenResponseClient;
+import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequestEntityConverter;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -86,6 +89,7 @@ public class SecurityConfig {
                         .authorizationEndpoint(endpoint ->
                                 endpoint.authorizationRequestResolver(kakaoAuthorizationRequestResolver(clients)))
                         .successHandler(kakaoLoginSuccessHandler)
+                        .tokenEndpoint(endpoint -> endpoint.accessTokenResponseClient(socialTokenResponseClient()))
                         .userInfoEndpoint(user -> user.userService(kakaoOAuth2UserService)
                                 .oidcUserService(kakaoOAuth2UserService::loadOidcUser))
                         .failureHandler((request, response, exception) -> {
@@ -133,5 +137,24 @@ public class SecurityConfig {
             current = current.getCause();
         }
         return "fail";
+    }
+
+    static OAuth2AuthorizationCodeGrantRequestEntityConverter socialTokenRequestConverter() {
+        var converter = new OAuth2AuthorizationCodeGrantRequestEntityConverter();
+        converter.addParametersConverter(request -> {
+            var parameters = new LinkedMultiValueMap<String, String>();
+            // NAVER requires the original state in the token exchange as well.
+            if ("naver".equals(request.getClientRegistration().getRegistrationId())) {
+                parameters.add("state", request.getAuthorizationExchange().getAuthorizationRequest().getState());
+            }
+            return parameters;
+        });
+        return converter;
+    }
+
+    private static DefaultAuthorizationCodeTokenResponseClient socialTokenResponseClient() {
+        var client = new DefaultAuthorizationCodeTokenResponseClient();
+        client.setRequestEntityConverter(socialTokenRequestConverter());
+        return client;
     }
 }

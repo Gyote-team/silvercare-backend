@@ -4,6 +4,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.security.oauth2.client.OAuth2ClientProperties;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationExchange;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationResponse;
+import org.springframework.util.MultiValueMap;
 import static org.assertj.core.api.Assertions.*;
 
 class SocialClientRegistrationConfigTest {
@@ -41,5 +46,21 @@ class SocialClientRegistrationConfigTest {
         assertThat(appResolver.resolve(request,"kakao").getAdditionalParameters()).containsEntry("prompt","login");
         assertThat(appResolver.resolve(request,"google").getAdditionalParameters()).doesNotContainKey("prompt");
         assertThat(appResolver.resolve(request,"naver").getAdditionalParameters()).doesNotContainKey("prompt");
+    }
+
+    @Test void naverTokenExchangeRetainsStateWithoutChangingGoogleRequests() {
+        var clients=new SocialClientRegistrationConfig().clientRegistrationRepository(properties(),"naver-id", "naver-secret", "google-id", "google-secret");
+        for (String provider : new String[]{"naver","google"}) {
+            var registration=clients.findByRegistrationId(provider);
+            String callback="https://silvercare-gyote.duckdns.org/login/oauth2/code/"+provider;
+            var request=OAuth2AuthorizationRequest.authorizationCode()
+                    .authorizationUri(registration.getProviderDetails().getAuthorizationUri())
+                    .clientId(registration.getClientId()).redirectUri(callback).state("original-state").build();
+            var response=OAuth2AuthorizationResponse.success("one-use-code").redirectUri(callback).state("original-state").build();
+            var grant=new OAuth2AuthorizationCodeGrantRequest(registration,new OAuth2AuthorizationExchange(request,response));
+            var body=(MultiValueMap<?,?>) SecurityConfig.socialTokenRequestConverter().convert(grant).getBody();
+            assertThat(body.get("code")).isEqualTo(java.util.List.of("one-use-code"));
+            assertThat(body.get("state")).isEqualTo("naver".equals(provider) ? java.util.List.of("original-state") : null);
+        }
     }
 }
