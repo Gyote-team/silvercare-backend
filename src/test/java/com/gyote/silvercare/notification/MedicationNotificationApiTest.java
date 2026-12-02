@@ -19,6 +19,7 @@ import com.gyote.silvercare.schedule.domain.entity.Schedule;
 import com.gyote.silvercare.schedule.domain.repository.ScheduleRepository;
 import com.gyote.silvercare.user.command.application.UserAccountService;
 import com.gyote.silvercare.user.domain.*;
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +31,8 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.*;
 import java.util.*;
@@ -56,6 +59,8 @@ class MedicationNotificationApiTest {
     @Autowired com.gyote.silvercare.user.domain.repository.UserRepository users;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate db;
+    @Autowired EntityManager entityManager;
+    @Autowired PlatformTransactionManager transactionManager;
     @MockBean WebPushGateway push;
     User person, care, outsider;
     UUID patient;
@@ -97,6 +102,119 @@ class MedicationNotificationApiTest {
         assertThat(commands.generate(schedule.getId(), now)).isEqualTo(1);
         assertThat(commands.generate(schedule.getId(), now)).isZero();
         assertThat(list(person).path("unreadCount").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void disabledScheduleIsSkippedAndOldClientUpdatesPreserveItsPreference() throws Exception {
+        var s = due();
+        updatePreference(s, false);
+        assertThat(commands.generate(s.getId(), now)).isZero();
+        assertThat(schedules.findMedicationNotificationCandidates(now.minusSeconds(300), now,
+                now.atZone(ZoneId.of("Asia/Seoul")).toLocalDate(),
+                org.springframework.data.domain.PageRequest.of(0, 10000))).doesNotContain(s.getId());
+        var disabled = schedules.findById(s.getId()).orElseThrow();
+        updatePreference(disabled, null);
+        assertThat(schedules.findById(s.getId()).orElseThrow().isNotificationEnabled()).isFalse();
+        mvc.perform(get("/api/schedules/" + s.getId()).header("Authorization", token(person)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.notificationEnabled").value(false));
+        updatePreference(schedules.findById(s.getId()).orElseThrow(), true);
+        assertThat(commands.generate(s.getId(), now)).isEqualTo(1);
+    }
+
+    @Test
+    void turningOffCancelsQueuedPushAndTurningBackOnDoesNotReviveIt() throws Exception {
+        when(push.enabled()).thenReturn(true);
+        subscribe(person, "schedule-setting");
+        var s = due();
+        commands.generate(s.getId(), now);
+        var pending = deliveries.findPushPending(org.springframework.data.domain.PageRequest.of(0, 1000))
+                .stream().map(deliveries::findById).map(Optional::orElseThrow)
+                .filter(d -> d.getScheduleId().equals(s.getId())).findFirst().orElseThrow();
+        updatePreference(s, false);
+        assertThat(deliveries.findById(pending.getId()).orElseThrow().getStatus()).isEqualTo("CANCELLED");
+        updatePreference(schedules.findById(s.getId()).orElseThrow(), true);
+        commands.send(pending.getId());
+        verify(push, never()).send(any(), any(), any());
+        assertThat(list(person).path("items").size()).isEqualTo(1);
+    }
+
+    @Test
+    void changingOnlyMedicationTypeCancelsPendingPushWithPreferenceOmitted() throws Exception {
+        when(push.enabled()).thenReturn(true);
+        subscribe(person, "type-change");
+        var schedule = due();
+        commands.generate(schedule.getId(), now);
+        var queued = deliveries.findPushPending(org.springframework.data.domain.PageRequest.of(0, 1000))
+                .stream().map(deliveries::findById).map(Optional::orElseThrow)
+                .filter(row -> row.getScheduleId().equals(schedule.getId())).findFirst().orElseThrow();
+        var body = preferenceBody(schedule, null);
+        body.put("scheduleType", "PERSONAL");
+        mvc.perform(put("/api/schedules/" + schedule.getId()).header("Authorization", token(person))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scheduleType").value("PERSONAL"))
+                .andExpect(jsonPath("$.notificationEnabled").value(false));
+        assertThat(deliveries.findById(queued.getId()).orElseThrow().getStatus()).isEqualTo("CANCELLED");
+        commands.send(queued.getId());
+        verify(push, never()).send(any(), any(), any());
+    }
+
+    @Test
+    void bulkCancellationClearsStaleEntitiesAndFlushesScheduleChangesFirst() {
+        when(push.enabled()).thenReturn(true);
+        subscribe(person, "context-clear");
+        var schedule = due();
+        commands.generate(schedule.getId(), now);
+        var queuedId = deliveries.findPushPending(org.springframework.data.domain.PageRequest.of(0, 1000))
+                .stream().filter(id -> deliveries.findById(id).orElseThrow().getScheduleId().equals(schedule.getId()))
+                .findFirst().orElseThrow();
+        new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+            var managedSchedule = schedules.findById(schedule.getId()).orElseThrow();
+            var managedDelivery = deliveries.findById(queuedId).orElseThrow();
+            assertThat(entityManager.contains(managedDelivery)).isTrue();
+            managedSchedule.update(new ScheduleInput("변경 보존 확인", ScheduleType.MEDICATION,
+                    managedSchedule.getStartsAt(), null, RepeatFrequency.NONE, 1, null, false),
+                    ScheduleStatus.SCHEDULED, person.getId());
+            deliveries.cancelPendingForSchedule(schedule.getId());
+            assertThat(entityManager.contains(managedDelivery)).isFalse();
+            assertThat(deliveries.findById(queuedId).orElseThrow().getStatus()).isEqualTo("CANCELLED");
+            assertThat(schedules.findById(schedule.getId()).orElseThrow().getTitle()).isEqualTo("변경 보존 확인");
+        });
+        assertThat(schedules.findById(schedule.getId()).orElseThrow().isNotificationEnabled()).isFalse();
+    }
+
+    @Test
+    void oldCreatesKeepMedicationDefaultAndOtherTypesCannotEnableMedicationReminders() throws Exception {
+        var s = due();
+        var body = preferenceBody(s, null);
+        body.remove("version");
+        mvc.perform(post("/api/schedules").header("Authorization", token(person))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.notificationEnabled").value(true));
+        body.put("scheduleType", "PERSONAL");
+        body.put("notificationEnabled", true);
+        mvc.perform(post("/api/schedules").header("Authorization", token(person))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/schedules/" + s.getId()).header("Authorization", token(outsider))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(preferenceBody(s, false))))
+                .andExpect(status().isForbidden());
+    }
+
+    private Map<String, Object> preferenceBody(Schedule s, Boolean enabled) {
+        var body = new HashMap<String, Object>();
+        body.put("title", s.getTitle()); body.put("scheduleType", s.getScheduleType());
+        body.put("startsAt", s.getStartsAt().toString()); body.put("repeatFrequency", s.getRepeatFrequency());
+        body.put("repeatInterval", s.getRepeatInterval()); body.put("repeatUntil", s.getRepeatUntil());
+        body.put("status", "SCHEDULED"); body.put("version", s.getVersion());
+        if (enabled != null) body.put("notificationEnabled", enabled);
+        return body;
+    }
+
+    private void updatePreference(Schedule s, Boolean enabled) throws Exception {
+        mvc.perform(put("/api/schedules/" + s.getId()).header("Authorization", token(person))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(preferenceBody(s, enabled))))
+                .andExpect(status().isOk());
     }
 
     User user(UserRole role) {
