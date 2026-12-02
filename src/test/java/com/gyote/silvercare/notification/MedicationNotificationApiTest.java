@@ -19,6 +19,7 @@ import com.gyote.silvercare.schedule.domain.entity.Schedule;
 import com.gyote.silvercare.schedule.domain.repository.ScheduleRepository;
 import com.gyote.silvercare.user.command.application.UserAccountService;
 import com.gyote.silvercare.user.domain.*;
+import jakarta.persistence.EntityManager;
 
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +31,8 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.*;
 import java.util.*;
@@ -56,6 +59,8 @@ class MedicationNotificationApiTest {
     @Autowired com.gyote.silvercare.user.domain.repository.UserRepository users;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate db;
+    @Autowired EntityManager entityManager;
+    @Autowired PlatformTransactionManager transactionManager;
     @MockBean WebPushGateway push;
     User person, care, outsider;
     UUID patient;
@@ -131,6 +136,51 @@ class MedicationNotificationApiTest {
         commands.send(pending.getId());
         verify(push, never()).send(any(), any(), any());
         assertThat(list(person).path("items").size()).isEqualTo(1);
+    }
+
+    @Test
+    void changingOnlyMedicationTypeCancelsPendingPushWithPreferenceOmitted() throws Exception {
+        when(push.enabled()).thenReturn(true);
+        subscribe(person, "type-change");
+        var schedule = due();
+        commands.generate(schedule.getId(), now);
+        var queued = deliveries.findPushPending(org.springframework.data.domain.PageRequest.of(0, 1000))
+                .stream().map(deliveries::findById).map(Optional::orElseThrow)
+                .filter(row -> row.getScheduleId().equals(schedule.getId())).findFirst().orElseThrow();
+        var body = preferenceBody(schedule, null);
+        body.put("scheduleType", "PERSONAL");
+        mvc.perform(put("/api/schedules/" + schedule.getId()).header("Authorization", token(person))
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scheduleType").value("PERSONAL"))
+                .andExpect(jsonPath("$.notificationEnabled").value(false));
+        assertThat(deliveries.findById(queued.getId()).orElseThrow().getStatus()).isEqualTo("CANCELLED");
+        commands.send(queued.getId());
+        verify(push, never()).send(any(), any(), any());
+    }
+
+    @Test
+    void bulkCancellationClearsStaleEntitiesAndFlushesScheduleChangesFirst() {
+        when(push.enabled()).thenReturn(true);
+        subscribe(person, "context-clear");
+        var schedule = due();
+        commands.generate(schedule.getId(), now);
+        var queuedId = deliveries.findPushPending(org.springframework.data.domain.PageRequest.of(0, 1000))
+                .stream().filter(id -> deliveries.findById(id).orElseThrow().getScheduleId().equals(schedule.getId()))
+                .findFirst().orElseThrow();
+        new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+            var managedSchedule = schedules.findById(schedule.getId()).orElseThrow();
+            var managedDelivery = deliveries.findById(queuedId).orElseThrow();
+            assertThat(entityManager.contains(managedDelivery)).isTrue();
+            managedSchedule.update(new ScheduleInput("변경 보존 확인", ScheduleType.MEDICATION,
+                    managedSchedule.getStartsAt(), null, RepeatFrequency.NONE, 1, null, false),
+                    ScheduleStatus.SCHEDULED, person.getId());
+            deliveries.cancelPendingForSchedule(schedule.getId());
+            assertThat(entityManager.contains(managedDelivery)).isFalse();
+            assertThat(deliveries.findById(queuedId).orElseThrow().getStatus()).isEqualTo("CANCELLED");
+            assertThat(schedules.findById(schedule.getId()).orElseThrow().getTitle()).isEqualTo("변경 보존 확인");
+        });
+        assertThat(schedules.findById(schedule.getId()).orElseThrow().isNotificationEnabled()).isFalse();
     }
 
     @Test

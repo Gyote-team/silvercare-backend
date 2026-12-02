@@ -2,6 +2,7 @@ package com.gyote.silvercare.schedule.command.application;
 
 import com.gyote.silvercare.global.exception.BusinessException;
 import com.gyote.silvercare.global.exception.GlobalErrorCode;
+import com.gyote.silvercare.notification.domain.repository.MedicationNotificationRepository;
 import com.gyote.silvercare.schedule.domain.ScheduleAccessPolicy;
 import com.gyote.silvercare.schedule.domain.ScheduleInput;
 import com.gyote.silvercare.schedule.domain.ScheduleStatus;
@@ -14,16 +15,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
+import java.util.Objects;
 
 @Service
 @Transactional
 public class ScheduleCommandService {
     private final ScheduleRepository schedules;
     private final ScheduleAccessPolicy access;
-    private final com.gyote.silvercare.notification.domain.repository.MedicationNotificationRepository reminders;
+    private final MedicationNotificationRepository reminders;
 
     public ScheduleCommandService(ScheduleRepository schedules, ScheduleAccessPolicy access,
-            com.gyote.silvercare.notification.domain.repository.MedicationNotificationRepository reminders) {
+            MedicationNotificationRepository reminders) {
         this.schedules = schedules;
         this.access = access;
         this.reminders = reminders;
@@ -51,10 +53,11 @@ public class ScheduleCommandService {
         requireVersion(row, version);
         Schedule.validate(input);
         boolean invalidate = Boolean.FALSE.equals(input.notificationEnabled())
-                || !java.util.Objects.equals(row.getStartsAt(), input.startsAt())
+                || row.getScheduleType() != input.scheduleType()
+                || !Objects.equals(row.getStartsAt(), input.startsAt())
                 || row.getRepeatFrequency() != input.repeatFrequency()
                 || row.getRepeatInterval() != input.repeatInterval()
-                || !java.util.Objects.equals(row.getRepeatUntil(), input.repeatUntil())
+                || !Objects.equals(row.getRepeatUntil(), input.repeatUntil())
                 || row.getStatus() != status;
         row.update(input, status, actor.getId());
         schedules.flush();

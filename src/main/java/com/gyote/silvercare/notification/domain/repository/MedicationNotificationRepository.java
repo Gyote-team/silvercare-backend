@@ -19,7 +19,7 @@ public interface MedicationNotificationRepository
     Optional<UUID> findScheduleIdById(@Param("id") UUID id);
 
     /** 설정·시간 변경 전에 대기하던 푸시를 취소하고 이미 발송된 이력은 보존한다. */
-    @Modifying(flushAutomatically = true)
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update MedicationNotification n set n.status='CANCELLED' where n.scheduleId=:scheduleId and n.status='PENDING'")
     int cancelPendingForSchedule(@Param("scheduleId") UUID scheduleId);
 

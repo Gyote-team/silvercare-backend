@@ -179,11 +179,13 @@ public class Schedule {
 
     private void apply(ScheduleInput input) {
         validate(input);
+        ScheduleType previousType = scheduleType;
         title = input.title().trim();
+        scheduleType = input.scheduleType();
         if (input.scheduleType() != ScheduleType.MEDICATION) notificationEnabled = false;
         else if (input.notificationEnabled() != null) notificationEnabled = input.notificationEnabled();
-        else if (scheduleType != ScheduleType.MEDICATION) notificationEnabled = true;
-        scheduleType = input.scheduleType();
+        // 신규 복약 및 비복약→복약 전환만 기본 켜짐으로 초기화한다.
+        else if (previousType != ScheduleType.MEDICATION) notificationEnabled = true;
         startsAt = input.startsAt();
         endsAt = input.endsAt();
         repeatFrequency = input.repeatFrequency();
