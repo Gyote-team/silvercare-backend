@@ -89,7 +89,9 @@ public class SecurityConfig {
                         .userInfoEndpoint(user -> user.userService(kakaoOAuth2UserService)
                                 .oidcUserService(kakaoOAuth2UserService::loadOidcUser))
                         .failureHandler((request, response, exception) -> {
-                            log.warn("소셜 로그인 실패: {}", exception.getClass().getSimpleName());
+                            String code = exception instanceof OAuth2AuthenticationException oauthError
+                                    ? oauthError.getError().getErrorCode() : exception.getClass().getSimpleName();
+                            log.warn("소셜 로그인 실패: {}", code.replaceAll("[^A-Za-z0-9_]", ""));
                             response.sendRedirect(frontend.path("/login?error=" + loginError(exception)));
                         })
                 )
