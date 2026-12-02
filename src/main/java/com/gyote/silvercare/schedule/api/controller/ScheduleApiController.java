@@ -10,6 +10,7 @@ import com.gyote.silvercare.user.domain.User;
 import com.gyote.silvercare.user.query.application.UserQueryService;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/schedules")
@@ -50,8 +52,12 @@ public class ScheduleApiController {
             @AuthenticationPrincipal OAuth2User principal,
             @RequestParam(required = false) UUID patientId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return mapper.toResponse(queries.list(actor(principal), patientId, page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "false") boolean cursorMode) {
+        return mapper.toResponse(queries.list(actor(principal), patientId, page, size, from, to, cursor, cursorMode));
     }
 
     /** 현재 일정과 반복 규칙·수정 버전을 조회한다. */

@@ -34,6 +34,8 @@ public class ScheduleResponseMapper {
                 r.items().stream().map(this::toResponse).toList(),
                 r.page(),
                 r.size(),
-                r.totalCount());
+                r.totalCount(),
+                r.nextCursor(),
+                r.hasMore());
     }
 }
