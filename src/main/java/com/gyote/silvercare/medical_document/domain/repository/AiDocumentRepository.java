@@ -25,8 +25,9 @@ public interface AiDocumentRepository extends JpaRepository<MedicalDocument, UUI
                 uploader.name AS "authorName",
                 d.status AS "documentStatus",
                 COALESCE(
-                    latest_run.status,
+                    CAST(latest_run.status AS VARCHAR),
                     CASE latest_analysis.status
+                        WHEN 'SUCCEEDED' THEN 'NOT_REQUESTED'
                         WHEN 'RUNNING' THEN 'RUNNING'
                         WHEN 'FAILED' THEN 'FAILED'
                         ELSE 'QUEUED'
