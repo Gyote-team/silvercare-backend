@@ -27,11 +27,15 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.net.URI;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -112,6 +116,33 @@ class DocumentUploadApiTest {
                 .andExpect(jsonPath("$.documentId").value(documentId));
 
         mvc.perform(uploadRequest(key, file))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void remoteOriginalRedirectStaysOnPublicOriginAndServesLocalPdf() throws Exception {
+        MockMultipartFile file = pdfFile();
+        String created = mvc.perform(uploadRequest("remote-" + UUID.randomUUID(), file)
+                        .cookie(loginCookies))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String documentId = JsonPath.read(created, "$.documentId");
+        var original = mvc.perform(get("https://silvercare.example.test/api/documents/" + documentId + "/original")
+                        .cookie(loginCookies))
+                .andExpect(status().isFound())
+                .andReturn().getResponse();
+        String target = original.getHeader("Location");
+        assertThat(target).startsWith("/api/local-documents/");
+        assertThat(original.getHeader("Cache-Control")).isEqualTo("no-store");
+        URI remoteFile = URI.create("https://silvercare.example.test").resolve(target);
+        assertThat(remoteFile.getHost()).isEqualTo("silvercare.example.test");
+        mvc.perform(get(remoteFile).cookie(loginCookies))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PDF))
+                .andExpect(content().bytes(file.getBytes()));
+        mvc.perform(get(remoteFile))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/documents/" + documentId + "/original"))
                 .andExpect(status().isUnauthorized());
     }
 

@@ -27,7 +27,7 @@ public class LocalDocumentResourceConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        registry.addResourceHandler("/local-documents/**")
+        registry.addResourceHandler("/api/local-documents/**", "/local-documents/**")
                 .addResourceLocations(resourceLocation)
                 .setCachePeriod(0);
     }
