@@ -71,7 +71,9 @@ class DocumentUploadApiTest {
     /** 원본 파일이 프로젝트 폴더가 아니라 임시 폴더에 저장되게 합니다. */
     @DynamicPropertySource
     static void storageProperties(DynamicPropertyRegistry registry) {
-        registry.add("silvercare.storage.local-root", () -> storageRoot.toString());
+        // 실제 첫 실행처럼 아직 만들어지지 않은 저장 폴더를 사용한다.
+        registry.add("silvercare.storage.local-root",
+                () -> storageRoot.resolve("created-on-first-upload").toString());
     }
 
     @BeforeEach

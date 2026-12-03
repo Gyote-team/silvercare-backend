@@ -22,7 +22,9 @@ public class LocalDocumentResourceConfig implements WebMvcConfigurer {
             @Value("${silvercare.storage.local-root:./data/object-storage}") String localRoot
     ) {
         String effectiveRoot = localRoot == null || localRoot.isBlank() ? DEFAULT_ROOT : localRoot;
-        this.resourceLocation = Path.of(effectiveRoot).toAbsolutePath().normalize().toUri().toString();
+        String location = Path.of(effectiveRoot).toAbsolutePath().normalize().toUri().toString();
+        // 첫 업로드 전 폴더가 없어도 파일이 아닌 디렉터리 URI로 등록한다.
+        this.resourceLocation = location.endsWith("/") ? location : location + "/";
     }
 
     @Override
