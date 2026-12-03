@@ -34,6 +34,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import com.gyote.silvercare.global.config.SocialClientRegistrationConfig;
 
 @RestController
 public class AuthApiController {
@@ -43,24 +45,29 @@ public class AuthApiController {
     private final AuthCookieService authCookies;
     private final String kakaoClientId;
     private final boolean demoLogin;
+    private final ClientRegistrationRepository clients;
 
     public AuthApiController(
             UserAccountService accounts,
             KakaoLoginSuccessHandler loginSuccess,
             AuthCookieService authCookies,
             @Value("${spring.security.oauth2.client.registration.kakao.client-id:unset}") String kakaoClientId,
-            @Value("${silvercare.demo-login:false}") boolean demoLogin
+            @Value("${silvercare.demo-login:false}") boolean demoLogin,
+            ClientRegistrationRepository clients
     ) {
         this.accounts = accounts;
         this.loginSuccess = loginSuccess;
         this.authCookies = authCookies;
         this.kakaoClientId = kakaoClientId;
         this.demoLogin = demoLogin;
+        this.clients = clients;
     }
 
     @GetMapping("/api/auth/config")
     public AuthConfigResponse config() {
-        return new AuthConfigResponse(kakaoReady(), demoLogin);
+        return new AuthConfigResponse(kakaoReady(), demoLogin,
+                SocialClientRegistrationConfig.ready(clients, "naver"),
+                SocialClientRegistrationConfig.ready(clients, "google"));
     }
 
     @PostMapping("/api/role")

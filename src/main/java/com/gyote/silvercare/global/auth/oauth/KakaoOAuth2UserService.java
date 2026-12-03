@@ -8,6 +8,12 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import com.gyote.silvercare.user.domain.UserStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
@@ -26,11 +32,29 @@ public class KakaoOAuth2UserService extends DefaultOAuth2UserService {
     @Override
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
         OAuth2User oauthUser = super.loadUser(userRequest);
-        String kakaoId = kakaoId(oauthUser);
-        User user = accounts.loginOrRegister(kakaoId, nickname(oauthUser));
+        return toPrincipal(userRequest.getClientRegistration().getRegistrationId(), oauthUser);
+    }
+
+    OAuth2User toPrincipal(String provider, OAuth2User oauthUser) {
+        String identity;
+        String name;
+        if ("kakao".equals(provider)) {
+            identity = kakaoId(oauthUser);
+            name = nickname(oauthUser);
+        } else if ("naver".equals(provider)) {
+            Object response = oauthUser.getAttribute("response");
+            if (!(response instanceof Map<?, ?> profile)) {
+                throw new OAuth2AuthenticationException("invalid_user_info");
+            }
+            identity = socialIdentity("naver", profile.get("id"));
+            name = displayName(profile.get("nickname"), profile.get("name"));
+        } else {
+            throw new OAuth2AuthenticationException("unsupported_provider");
+        }
+        User user = account(identity, name);
 
         Map<String, Object> attributes = new HashMap<>(oauthUser.getAttributes());
-        attributes.put("id", kakaoId);
+        attributes.put("id", identity);
         attributes.put("userId", user.getId().toString());
         attributes.put("displayName", user.getName());
         attributes.put("role", user.getRole().name());
@@ -40,6 +64,49 @@ public class KakaoOAuth2UserService extends DefaultOAuth2UserService {
                 attributes,
                 "id"
         );
+    }
+
+    public OidcUser loadOidcUser(OidcUserRequest request) {
+        // Spring validates the ID token signature, issuer, audience and nonce.
+        OidcUser verified = new OidcUserService().loadUser(request);
+        return toOidcPrincipal(verified);
+    }
+
+    OidcUser toOidcPrincipal(OidcUser verified) {
+        String identity = socialIdentity("google", verified.getSubject());
+        User user = account(identity, displayName(verified.getFullName(), null));
+        Map<String, Object> attributes = new HashMap<>(verified.getAttributes());
+        attributes.put("id", identity);
+        attributes.put("userId", user.getId().toString());
+        attributes.put("displayName", user.getName());
+        attributes.put("role", user.getRole().name());
+        return new DefaultOidcUser(
+                List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())),
+                verified.getIdToken(), new OidcUserInfo(attributes), "id");
+    }
+
+    private User account(String identity, String name) {
+        User user = accounts.loginOrRegister(identity, name);
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new OAuth2AuthenticationException("account_unavailable");
+        }
+        return user;
+    }
+
+    static String socialIdentity(String provider, Object subject) {
+        if (!(subject instanceof String id) || id.isBlank() || id.length() > 225
+                || id.contains("#") || id.contains(":")) {
+            throw new OAuth2AuthenticationException("invalid_user_id");
+        }
+        // Keep existing Kakao IDs intact. Never merge accounts using an email address.
+        return provider + ":" + id;
+    }
+
+    private static String displayName(Object preferred, Object fallback) {
+        String name = preferred instanceof String text && !text.isBlank() ? text
+                : fallback instanceof String text && !text.isBlank() ? text : "이용자";
+        name = name.trim();
+        return name.substring(0, Math.min(name.length(), 100));
     }
 
     static String kakaoId(OAuth2User oauthUser) {
