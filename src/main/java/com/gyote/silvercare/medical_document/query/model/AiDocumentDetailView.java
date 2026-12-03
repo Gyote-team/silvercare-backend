@@ -1,6 +1,6 @@
 package com.gyote.silvercare.medical_document.query.model;
 
-import com.gyote.silvercare.global.status.AiJobStatus;
+import com.gyote.silvercare.medical_document.query.model.DocumentExplanationStatus;
 import com.gyote.silvercare.global.status.DocumentStatus;
 import com.gyote.silvercare.global.status.ResultStatus;
 import com.gyote.silvercare.global.type.DocumentType;
@@ -14,7 +14,7 @@ public record AiDocumentDetailView(
         DocumentType documentType,
         UUID visitId,
         DocumentStatus documentStatus,
-        AiJobStatus jobStatus,
+        DocumentExplanationStatus jobStatus,
         ResultStatus resultStatus,
         String title,
         String content,

@@ -22,7 +22,8 @@ import java.time.Instant;
 @ConditionalOnStorageType(StorageType.LOCAL)
 public class LocalDocumentStorage implements DocumentStoragePort {
 
-    private static final String BASE_URL = "http://localhost:8080/local-documents/";
+    // 같은 출처의 /api 프록시를 거쳐 원격 기기에서도 원문·근거 파일을 연다.
+    private static final String BASE_URL = "/api/local-documents/";
     private static final String DEFAULT_ROOT = "./data/object-storage";
 
     private final Path root;

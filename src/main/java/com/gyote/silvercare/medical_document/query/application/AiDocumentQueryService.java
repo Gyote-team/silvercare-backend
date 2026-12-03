@@ -1,7 +1,7 @@
 package com.gyote.silvercare.medical_document.query.application;
 
 import com.gyote.silvercare.global.exception.BusinessException;
-import com.gyote.silvercare.global.status.AiJobStatus;
+import com.gyote.silvercare.medical_document.query.model.DocumentExplanationStatus;
 import com.gyote.silvercare.global.status.DocumentStatus;
 import com.gyote.silvercare.global.status.ResultStatus;
 import com.gyote.silvercare.global.type.DocumentType;
@@ -89,7 +89,7 @@ public class AiDocumentQueryService {
                 enumValue(DocumentType.class, row.getDocumentType(), AiDocumentErrorCode.INVALID_FILTER),
                 parseUuid(row.getVisitId()),
                 enumValue(DocumentStatus.class, row.getDocumentStatus(), AiDocumentErrorCode.INVALID_FILTER),
-                enumValue(AiJobStatus.class, row.getJobStatus(), AiDocumentErrorCode.INVALID_FILTER),
+                enumValue(DocumentExplanationStatus.class, row.getJobStatus(), AiDocumentErrorCode.INVALID_FILTER),
                 nullableEnum(ResultStatus.class, row.getResultStatus()),
                 row.getTitle(),
                 row.getContent(),
@@ -125,13 +125,13 @@ public class AiDocumentQueryService {
     public AiDocumentExplanationStatusView getExplanationStatus(User actor, UUID documentId) {
         requireDocumentPermission(actor, documentId);
         AiDocumentStatusRow row = statusRow(documentId);
-        AiJobStatus jobStatus = enumValue(
-                AiJobStatus.class,
+        DocumentExplanationStatus jobStatus = enumValue(
+                DocumentExplanationStatus.class,
                 row.getJobStatus(),
                 AiDocumentErrorCode.INVALID_FILTER
         );
         ResultStatus resultStatus = nullableEnum(ResultStatus.class, row.getResultStatus());
-        String detailUrl = jobStatus == AiJobStatus.SUCCEEDED
+        String detailUrl = jobStatus == DocumentExplanationStatus.SUCCEEDED
                 ? "/api/ai-documents/" + documentId
                 : null;
 
@@ -146,7 +146,7 @@ public class AiDocumentQueryService {
                 row.getFailedStep(),
                 row.getErrorCode(),
                 Boolean.TRUE.equals(row.getRetryable()),
-                "/api/documents/" + documentId
+                "/api/documents/" + documentId + "/original"
         );
     }
 
@@ -161,7 +161,7 @@ public class AiDocumentQueryService {
                 parseDbInstant(row.getCreatedAt()),
                 row.getAuthorName(),
                 enumValue(DocumentStatus.class, row.getDocumentStatus(), AiDocumentErrorCode.INVALID_FILTER),
-                enumValue(AiJobStatus.class, row.getJobStatus(), AiDocumentErrorCode.INVALID_FILTER),
+                enumValue(DocumentExplanationStatus.class, row.getJobStatus(), AiDocumentErrorCode.INVALID_FILTER),
                 nullableEnum(ResultStatus.class, row.getResultStatus())
         );
     }

@@ -27,8 +27,9 @@ public interface AiDocumentExplanationRepository extends JpaRepository<AiExplana
                 d.status AS "documentStatus",
                 latest_analysis.status AS "analysisStatus",
                 COALESCE(
-                    latest_run.status,
+                    CAST(latest_run.status AS VARCHAR),
                     CASE latest_analysis.status
+                        WHEN 'SUCCEEDED' THEN 'NOT_REQUESTED'
                         WHEN 'RUNNING' THEN 'RUNNING'
                         WHEN 'FAILED' THEN 'FAILED'
                         ELSE 'QUEUED'
@@ -85,8 +86,9 @@ public interface AiDocumentExplanationRepository extends JpaRepository<AiExplana
                 CAST(d.id AS VARCHAR) AS "documentId",
                 latest_analysis.status AS "analysisStatus",
                 COALESCE(
-                    latest_run.status,
+                    CAST(latest_run.status AS VARCHAR),
                     CASE latest_analysis.status
+                        WHEN 'SUCCEEDED' THEN 'NOT_REQUESTED'
                         WHEN 'RUNNING' THEN 'RUNNING'
                         WHEN 'FAILED' THEN 'FAILED'
                         ELSE 'QUEUED'

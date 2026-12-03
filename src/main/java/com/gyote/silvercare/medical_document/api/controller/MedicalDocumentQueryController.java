@@ -13,6 +13,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
+import java.net.URI;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 
 @RestController
 public class MedicalDocumentQueryController {
@@ -50,5 +54,20 @@ public class MedicalDocumentQueryController {
     private static String kakaoId(OAuth2User user) {
         Object id = user.getAttributes().get("id");
         return id == null ? "" : String.valueOf(id);
+    }
+
+    /** 권한을 매번 확인한 뒤 유효기간이 짧은 원본 파일 주소로 이동합니다. JSON 상세 조회와 구분합니다. */
+    @GetMapping("/api/documents/{documentId}/original")
+    public ResponseEntity<Void> original(
+            @AuthenticationPrincipal OAuth2User user,
+            @PathVariable UUID documentId
+    ) {
+        User me = queries.requireUser(kakaoId(user));
+        var document = queries.get(me, documentId);
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .cacheControl(CacheControl.noStore())
+                .header("Referrer-Policy", "no-referrer")
+                .location(URI.create(document.signedUrl()))
+                .build();
     }
 }

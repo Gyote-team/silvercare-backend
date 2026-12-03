@@ -64,7 +64,7 @@ class LocalDocumentStorageTest {
     void createSignedUrlKeepsLocalFormat() {
         String url = storage.createSignedUrl(KEY, Duration.ofMinutes(5));
 
-        assertThat(url).startsWith("http://localhost:8080/local-documents/" + KEY + "?expiresAt=");
+        assertThat(url).startsWith("/api/local-documents/" + KEY + "?expiresAt=");
     }
 
     private void storeSample() {

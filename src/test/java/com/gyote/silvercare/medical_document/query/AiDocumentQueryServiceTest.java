@@ -4,7 +4,7 @@ import com.gyote.silvercare.care_relation.command.application.CareRelationComman
 import com.gyote.silvercare.care_relation.domain.CareRelation;
 import com.gyote.silvercare.care_relation.domain.repository.CareRelationRepository;
 import com.gyote.silvercare.global.exception.BusinessException;
-import com.gyote.silvercare.global.status.AiJobStatus;
+import com.gyote.silvercare.medical_document.query.model.DocumentExplanationStatus;
 import com.gyote.silvercare.global.status.ResultStatus;
 import com.gyote.silvercare.medical_document.api.dto.request.AiDocumentListRequestDto;
 import com.gyote.silvercare.medical_document.domain.repository.AiDocumentExplanationRepository;
@@ -218,7 +218,7 @@ class AiDocumentQueryServiceTest {
         Page<AiDocumentListView> patientDocuments = queries.listDocuments(patient, request);
         assertThat(patientDocuments.getTotalElements()).isEqualTo(1);
         assertThat(patientDocuments.getContent().get(0).documentId()).isEqualTo(documentId);
-        assertThat(patientDocuments.getContent().get(0).jobStatus()).isEqualTo(AiJobStatus.SUCCEEDED);
+        assertThat(patientDocuments.getContent().get(0).jobStatus()).isEqualTo(DocumentExplanationStatus.SUCCEEDED);
         assertThat(patientDocuments.getContent().get(0).resultStatus()).isEqualTo(ResultStatus.COMPLETE);
 
         AiDocumentDetailView detail = queries.getDocument(patient, documentId);
@@ -231,7 +231,7 @@ class AiDocumentQueryServiceTest {
         assertThat(sections.sections().get(0).items()).hasSize(1);
 
         AiDocumentExplanationStatusView status = queries.getExplanationStatus(caregiver, documentId);
-        assertThat(status.jobStatus()).isEqualTo(AiJobStatus.SUCCEEDED);
+        assertThat(status.jobStatus()).isEqualTo(DocumentExplanationStatus.SUCCEEDED);
         assertThat(status.resultStatus()).isEqualTo(ResultStatus.COMPLETE);
         assertThat(status.detailUrl()).isEqualTo("/api/ai-documents/" + documentId);
     }
@@ -249,6 +249,21 @@ class AiDocumentQueryServiceTest {
         assertThatThrownBy(() -> queries.getExplanationStatus(caregiver, documentId))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("권한");
+    }
+
+    @Test
+    void completedAnalysisWithoutExplanationIsNotAnEnqueuedJob() {
+        execute("DELETE FROM explanation_citations WHERE explanation_id IN (SELECT id FROM ai_explanations WHERE document_id=:id)", "id", documentId);
+        execute("DELETE FROM explanation_items WHERE section_id IN (SELECT s.id FROM explanation_sections s JOIN ai_explanations e ON e.id=s.explanation_id WHERE e.document_id=:id)", "id", documentId);
+        execute("DELETE FROM explanation_sections WHERE explanation_id IN (SELECT id FROM ai_explanations WHERE document_id=:id)", "id", documentId);
+        execute("DELETE FROM ai_explanations WHERE document_id=:id", "id", documentId);
+        execute("DELETE FROM ai_runs WHERE analysis_id IN (SELECT id FROM document_analyses WHERE document_id=:id)", "id", documentId);
+        var status = queries.getExplanationStatus(patient, documentId);
+        assertThat(status.jobStatus()).isEqualTo(DocumentExplanationStatus.NOT_REQUESTED);
+        assertThat(status.detailUrl()).isNull();
+        assertThat(status.originalDocumentUrl()).isEqualTo("/api/documents/" + documentId + "/original");
+        var page = queries.listDocuments(patient, new AiDocumentListRequestDto(null, null, null, null, 0, 20));
+        assertThat(page.getContent().get(0).jobStatus()).isEqualTo(DocumentExplanationStatus.NOT_REQUESTED);
     }
 
     /** 테스트 SQL을 named parameter와 함께 실행한다. */
